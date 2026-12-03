@@ -1,0 +1,657 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>花紋インサイト</title>
+<meta name="description" content="企業法務インサイトの記事の確認">
+<meta name="robots" content="noindex, nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="花紋インサイト">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#1c2a4e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root {
+    --bg: #F4F5F8; --surface: #FFFFFF; --ink: #222A3A; --muted: #6A7183; --line: #DEDEDE;
+    --brand: #1c2a4e; --brand-ink: #FFFFFF; --accent: #314a89; --accent-soft: #ECEFF6; --gold: #b09000;
+    --ok: #2E6B4A; --ok-soft: #E4F1EA; --warn: #8A6400; --warn-soft: #FBF3DC; --danger: #B3402F;
+    --shadow: 0 1px 2px rgba(28,42,78,.06), 0 4px 14px rgba(28,42,78,.07);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0E1320; --surface: #171E30; --ink: #E7EAF2; --muted: #A2A9BB; --line: #2B3550;
+      --brand: #121a31; --brand-ink: #E7EAF2; --accent: #8FA6E0; --accent-soft: #1F2A47; --gold: #D9BC3A;
+      --ok: #7CCB9F; --ok-soft: #1B3328; --warn: #EBC45E; --warn-soft: #3A3119; --danger: #F08A7A; --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0E1320; --surface: #171E30; --ink: #E7EAF2; --muted: #A2A9BB; --line: #2B3550;
+    --brand: #121a31; --brand-ink: #E7EAF2; --accent: #8FA6E0; --accent-soft: #1F2A47; --gold: #D9BC3A;
+    --ok: #7CCB9F; --ok-soft: #1B3328; --warn: #EBC45E; --warn-soft: #3A3119; --danger: #F08A7A; --shadow: none;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    font-size: 17px; line-height: 1.7; -webkit-font-smoothing: antialiased; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--brand); color: var(--brand-ink);
+    padding: calc(env(safe-area-inset-top) + 10px) 16px 12px; display: flex; align-items: center; gap: 10px;
+    border-bottom: 2px solid var(--gold); }
+  header img { width: 34px; height: 34px; border-radius: 8px; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 700; flex: 1; line-height: 1.3; letter-spacing: .04em;
+    font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; }
+  header h1 small { display: block; font-size: 11.5px; font-weight: 400; opacity: .75; font-family: -apple-system, "Hiragino Sans", sans-serif; letter-spacing: 0; }
+  .iconbtn { appearance: none; border: 0; background: rgba(255,255,255,.12); color: var(--brand-ink); width: 40px; height: 40px;
+    border-radius: 12px; display: grid; place-items: center; cursor: pointer; }
+  .iconbtn svg { width: 20px; height: 20px; }
+  .iconbtn.spin svg { animation: spin 1s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  main { max-width: 760px; margin: 0 auto; padding: 16px 16px calc(env(safe-area-inset-bottom) + 130px); }
+  .banner { background: var(--accent-soft); border-radius: 12px; padding: 10px 14px; font-size: 14.5px; margin-bottom: 14px; }
+  .banner.err { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+  .banner.ok { background: var(--ok-soft); color: var(--ok); }
+  .banner.warn { background: var(--warn-soft); color: var(--warn); }
+  .card { background: var(--surface); border-radius: 14px; box-shadow: var(--shadow); border: 1px solid var(--line);
+    padding: 14px 16px; margin-bottom: 12px; display: block; color: inherit; text-decoration: none; }
+  .card h3 { font-size: 16.5px; line-height: 1.55; margin: 4px 0 2px; }
+  .section-title { font-size: 13.5px; color: var(--muted); font-weight: 800; margin: 22px 2px 8px; letter-spacing: .06em; }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .chip { font-size: 12px; padding: 1px 9px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+  .chip.st-wait { background: var(--warn-soft); color: var(--warn); }
+  .chip.st-ok { background: var(--ok-soft); color: var(--ok); }
+  .muted { color: var(--muted); font-size: 14px; }
+  .empty { text-align: center; padding: 22px 16px; color: var(--muted); }
+  .empty strong { display: block; color: var(--ink); font-size: 16.5px; margin-bottom: 4px; }
+  .plan { display: flex; gap: 10px; padding: 8px 2px; border-bottom: 1px solid var(--line); font-size: 14.5px; }
+  .plan:last-child { border-bottom: 0; }
+  .plan .d { flex: 0 0 72px; color: var(--muted); font-size: 13px; }
+  .btn { appearance: none; border: 0; border-radius: 13px; padding: 13px 16px; font-size: 16.5px; font-weight: 800;
+    background: var(--accent); color: #fff; cursor: pointer; width: 100%; margin-top: 8px; }
+  .btn.ok { background: var(--brand); border-bottom: 2px solid var(--gold); }
+  @media (prefers-color-scheme: dark) { .btn { color: #0E1320; } .btn.ok { background: var(--gold); } }
+  .btn.sub { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+  .btn.danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); }
+  .btn:disabled { opacity: .5; }
+  input[type=password], input[type=text], textarea { width: 100%; font-size: 16px; padding: 12px; border-radius: 12px;
+    border: 1px solid var(--line); background: var(--bg); color: var(--ink); font-family: inherit; }
+  textarea { min-height: 120px; line-height: 1.6; }
+  label.f { display: block; font-size: 13px; color: var(--muted); font-weight: 700; margin: 10px 0 4px; }
+  .steps { padding-left: 1.3em; margin: 6px 0 0; } .steps li { margin: 6px 0; }
+  .back { display: inline-flex; align-items: center; gap: 4px; color: var(--accent); text-decoration: none; font-weight: 800; margin: 2px 0 10px; }
+  .loading { text-align: center; color: var(--muted); padding: 40px 0; }
+  .thumb { width: 100%; height: auto; border-radius: 10px; display: block; border: 1px solid var(--line); }
+  .actions { position: fixed; left: 0; right: 0; bottom: 0; z-index: 6; background: var(--surface); border-top: 1px solid var(--line);
+    padding: 8px 16px calc(env(safe-area-inset-bottom) + 10px); }
+  .actions .row { max-width: 760px; margin: 0 auto; display: flex; gap: 8px; }
+  .actions .btn { margin-top: 0; }
+  .actions .btn.sub { flex: 0 0 34%; font-size: 15px; }
+  /* 記事（事務所サイトの見た目に近づける） */
+  article.post { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 20px 16px; box-shadow: var(--shadow); overflow-wrap: anywhere; color: var(--ink); }
+  article.post h1 { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-size: 21px; font-weight: 600; line-height: 1.6; margin: 0 0 12px; letter-spacing: .03em; }
+  article.post h2 { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; font-size: 18px; line-height: 1.7; margin: 28px 0 10px; padding: 6px 14px; background: var(--accent-soft); letter-spacing: .04em; }
+  article.post h3 { font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; font-weight: 600; font-size: 16.5px; margin: 20px 0 8px; padding-left: 14px; border-left: 2px solid var(--accent); }
+  article.post p { margin: 10px 0; font-size: 16px; }
+  article.post ul, article.post ol { padding-left: 1.3em; margin: 8px 0; font-size: 16px; } article.post li { margin: 3px 0; }
+  article.post a { color: var(--accent); }
+  article.post blockquote { margin: 10px 0; padding: 12px 14px; border: 2px solid var(--line); color: var(--muted); }
+  article.post table { font-size: 14px !important; min-width: 480px !important; color: var(--ink); }
+  article.post th { background: var(--accent-soft) !important; }
+  article.post th, article.post td { border-color: var(--line) !important; padding: 6px 8px !important; }
+  details.card summary { font-weight: 800; cursor: pointer; }
+  details.card .md { font-size: 14.5px; }
+  .md ul { padding-left: 1.2em; margin: 6px 0; } .md li { margin: 3px 0; } .md p { margin: 6px 0; }
+  .note { white-space: pre-wrap; font-size: 15px; }
+</style>
+</head>
+<body>
+<header>
+  <img src="icon-180.png" alt="">
+  <h1>花紋インサイト<small id="sub">企業法務インサイトの確認</small></h1>
+  <button class="iconbtn" id="reload" aria-label="最新にする">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+  </button>
+  <button class="iconbtn" id="gear" aria-label="設定">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+  </button>
+</header>
+<main id="view"><div class="loading">読み込み中…</div></main>
+<div class="actions" id="actions" hidden></div>
+
+<script>
+// ============================================================
+// 花紋インサイト（事務所サイト「企業法務インサイト」の記事の確認アプリ）
+// ・記事は GitHub の非公開の保管場所（kamon-insight）から読む
+// ・先生が「承認して公開」を押したときだけ、このアプリが事務所サイト（kamon-law.com）に予約公開の操作をする
+// ・鍵（GitHub の鍵・WordPress のアプリケーションパスワード）は、このiPhoneの中にだけ保存する
+// ・公開は月・水・金の12時（記事ごとの「公開予定」）
+// ============================================================
+const VERSION = 'v1.0';
+const OWNER = 'GenseiTachibana';
+const REPO = 'kamon-insight';
+const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
+const WP = 'https://kamon-law.com/wp-json';
+const WP_ADMIN = 'https://kamon-law.com/wp/wp-admin';
+const POST_TYPE = 'column'; // 企業法務インサイト
+const VAPID = 'BLTVS2Sy8_c-cOe-jc-naECBrwc8RU1L5URD0TBBXqKbZ_jmB8co6fzJK9cf7Q2X6yoevOTd9N6XusNuYfnMuSE';
+const $view = document.getElementById('view');
+const $actions = document.getElementById('actions');
+const WD = '日月火水木金土';
+
+// ---------- 保存（このiPhoneの中だけ） ----------
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (_) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (_) {} },
+  del(k) { try { localStorage.removeItem(k); } catch (_) {} },
+};
+function idb(mode, fn) {
+  return new Promise((resolve) => {
+    try {
+      const open = indexedDB.open('ki', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('kv');
+      open.onerror = () => resolve(null);
+      open.onsuccess = () => {
+        const tx = open.result.transaction('kv', mode);
+        const req = fn(tx.objectStore('kv'));
+        tx.oncomplete = () => resolve(req && req.result);
+        tx.onerror = () => resolve(null);
+      };
+    } catch (_) { resolve(null); }
+  });
+}
+const keyGet = (k) => store.get('ki_' + k);
+async function keySet(k, v) {
+  if (v) { store.set('ki_' + k, v); await idb('readwrite', (s) => s.put(v, k)); }
+  else { store.del('ki_' + k); await idb('readwrite', (s) => s.delete(k)); }
+}
+async function restoreKeys() {
+  for (const k of ['token', 'wp', 'wpuser']) {
+    if (!keyGet(k)) { const v = await idb('readonly', (s) => s.get(k)); if (v) store.set('ki_' + k, v); }
+  }
+}
+const ready = () => keyGet('token') && keyGet('wp') && keyGet('wpuser');
+
+// ---------- GitHub ----------
+const encPath = (p) => p.split('/').map(encodeURIComponent).join('/');
+const toB64 = (str) => btoa(unescape(encodeURIComponent(str)));
+const fromB64 = (b64) => decodeURIComponent(escape(atob(b64.replace(/\n/g, ''))));
+async function gh(path, opts = {}, accept = 'application/vnd.github+json') {
+  const res = await fetch(API + path, { ...opts, cache: 'no-store',
+    headers: { Authorization: 'Bearer ' + keyGet('token'), Accept: accept, 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {}) } });
+  if (res.status === 401 || res.status === 403) throw new Error('KEY');
+  return res;
+}
+async function ghGetJSON(path) {
+  const res = await gh('/contents/' + encPath(path));
+  if (res.status === 404) return { data: null, sha: null };
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  const j = await res.json();
+  return { data: JSON.parse(fromB64(j.content)), sha: j.sha };
+}
+async function ghGetRawJSON(path) {
+  const res = await gh('/contents/' + encPath(path), {}, 'application/vnd.github.raw+json');
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error('HTTP ' + res.status);
+  return res.json();
+}
+async function ghPutJSON(path, data, sha, message) {
+  const res = await gh('/contents/' + encPath(path), { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message, content: toB64(JSON.stringify(data, null, 1) + '\n'), ...(sha ? { sha } : {}) }) });
+  if (res.status === 409 || res.status === 422) throw new Error('CONFLICT');
+  if (!res.ok) throw new Error('SAVE ' + res.status);
+}
+// 記事の状態を書きかえる（クラウドと同時に書いてもぶつからないよう、読み直してから自分の分だけ変える）
+async function updateState(changes, message) {
+  for (let i = 0; i < 4; i++) {
+    const { data, sha } = await ghGetJSON('記事の状態.json');
+    const st = data || {};
+    for (const [no, patch] of Object.entries(changes)) st[no] = { ...(st[no] || {}), ...patch };
+    try { await ghPutJSON('記事の状態.json', st, sha, message); state = st; return st; }
+    catch (e) { if (e.message !== 'CONFLICT') throw e; await new Promise((r) => setTimeout(r, 800)); }
+  }
+  throw new Error('保存がぶつかりました。もう一度押してください');
+}
+
+// ---------- 事務所サイト（WordPress） ----------
+async function wp(path, opts = {}) {
+  const headers = { Authorization: 'Basic ' + btoa(unescape(encodeURIComponent(keyGet('wpuser') + ':' + keyGet('wp')))), ...(opts.headers || {}) };
+  let body = opts.body;
+  if (opts.json) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(opts.json); }
+  const res = await fetch(WP + path, { method: opts.method || 'GET', headers, body, cache: 'no-store' });
+  let j = null; try { j = await res.json(); } catch (_) {}
+  if (res.status === 401 || res.status === 403) throw new Error('WPKEY');
+  if (!res.ok) throw new Error('事務所サイト ' + res.status + (j && j.message ? '：' + j.message : ''));
+  return j;
+}
+
+// ---------- 表示の部品 ----------
+const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+function inline(s) {
+  let t = esc(s);
+  t = t.replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+  t = t.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  return t;
+}
+function renderMd(text) {
+  let html = '', depth = 0;
+  for (const raw of String(text || '').split('\n')) {
+    const li = raw.match(/^(\s*)- (.*)$/);
+    if (li) {
+      const want = li[1].length >= 2 ? 2 : 1;
+      while (depth < want) { html += '<ul>'; depth++; }
+      while (depth > want) { html += '</ul>'; depth--; }
+      html += `<li>${inline(li[2])}</li>`; continue;
+    }
+    while (depth > 0) { html += '</ul>'; depth--; }
+    if (raw.trim()) html += `<p>${inline(raw.trim())}</p>`;
+  }
+  while (depth > 0) { html += '</ul>'; depth--; }
+  return html;
+}
+function jpWhen(iso) {
+  const d = new Date(iso);
+  return `${d.getMonth() + 1}月${d.getDate()}日（${WD[d.getDay()]}）${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+function jpDay(ymd) { const d = new Date(ymd + 'T12:00:00+09:00'); return `${d.getMonth() + 1}/${d.getDate()}（${WD[d.getDay()]}）`; }
+const nowJST = () => new Date().toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' });
+const STATUS = { '確認待ち': 'st-wait', '修正依頼': 'st-wait', '先生が修正中': 'st-wait', '公開予定': 'st-ok', '公開済み': 'st-ok' };
+
+// ---------- 記事の画像（紺地に白い文字。このiPhoneで描く） ----------
+const W = 1200, H = 777; // 事務所サイトの記事の画像の比率（720:466）
+const SERIF = "'Hiragino Mincho ProN', 'Hiragino Mincho Pro', 'Yu Mincho', serif";
+const SANS = "'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif";
+async function drawImage(t) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d');
+  const g = c.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#1c2a4e'); g.addColorStop(0.8, '#22356a'); g.addColorStop(1, '#2c4382');
+  c.fillStyle = g; c.fillRect(0, 0, W, H);
+  // 細い金の枠
+  c.strokeStyle = 'rgba(176,144,0,0.85)'; c.lineWidth = 2; c.strokeRect(44, 44, W - 88, H - 88);
+  c.textBaseline = 'top';
+  // 分類
+  c.font = `600 30px ${SANS}`; c.fillStyle = '#D9BC3A';
+  c.fillText('企業法務インサイト｜' + (t['分類'] || ''), 110, 120);
+  c.fillStyle = '#b09000'; c.fillRect(110, 172, 64, 3);
+  // 大きい文字（中央寄せの縦位置）
+  const lines = String(t['文字'] || '').split('\n').filter(Boolean);
+  let size = lines.length >= 3 ? 64 : 76;
+  const maxW = W - 220;
+  const fit = () => { c.font = `600 ${size}px ${SERIF}`; return Math.max(...lines.map((l) => c.measureText(l).width)); };
+  while (fit() > maxW && size > 36) size -= 2;
+  const lh = size * 1.45;
+  let y = 230 + Math.max(0, (3 - lines.length) * lh * 0.35);
+  c.fillStyle = '#FFFFFF';
+  for (const line of lines) { c.fillText(line, 110, y); y += lh; }
+  // 補足
+  if (t['補足']) {
+    let ss = 34; c.font = `400 ${ss}px ${SANS}`;
+    while (c.measureText(t['補足']).width > maxW && ss > 22) { ss -= 1; c.font = `400 ${ss}px ${SANS}`; }
+    c.fillStyle = 'rgba(255,255,255,0.82)'; c.fillText(t['補足'], 110, y + 18);
+  }
+  // 事務所名
+  c.font = `600 28px ${SERIF}`; c.fillStyle = '#FFFFFF';
+  const name = '花紋法律事務所'; const nw = c.measureText(name).width;
+  c.fillText(name, W - 110 - nw, H - 120);
+  c.font = `500 18px ${SANS}`; c.fillStyle = '#D9BC3A';
+  const en = 'KAMON LAW OFFICE'; const ew = c.measureText(en).width;
+  c.fillText(en, W - 110 - ew, H - 84);
+  return cv;
+}
+const toBlob = (cv) => new Promise((ok) => cv.toBlob(ok, 'image/jpeg', 0.9));
+
+// ---------- 公開後の片づけ（アプリを開いたときに自動で） ----------
+async function afterPublish(st) {
+  if (!ready()) return st;
+  const changes = {};
+  const now = Date.now();
+  for (const [no, e] of Object.entries(st)) {
+    if (e['状態'] === '公開予定' && e.wp_id && e['公開予定'] && new Date(e['公開予定']).getTime() <= now) {
+      try {
+        const p = await wp(`/wp/v2/${POST_TYPE}/${e.wp_id}?context=edit&_fields=status,link`);
+        if (p.status === 'publish') changes[no] = { '状態': '公開済み', URL: p.link };
+      } catch (_) {}
+    }
+  }
+  if (Object.keys(changes).length) {
+    try { return await updateState(changes, 'アプリ：公開済みの記録'); } catch (_) {}
+  }
+  return st;
+}
+
+// ---------- 画面 ----------
+const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+let state = null, lastLoad = 0;
+function hideActions() { $actions.hidden = true; $actions.innerHTML = ''; }
+
+function setupHtml(msg) {
+  const installStep = isStandalone() ? '' : `<li>画面下の共有ボタン（□に↑）→「<b>ホーム画面に追加</b>」を押し、<b>ホーム画面のアイコンから開き直して</b>ください（以下はそこで行います）。</li>`;
+  return `${msg ? `<div class="banner err">${esc(msg)}</div>` : ''}
+    <div class="card">
+      <h3>はじめに（1回だけ）</h3>
+      <ol class="steps">${installStep}
+        <li>GitHubで作った「読み書き用の鍵」、事務所サイトのログイン名、事務所サイトで作った「アプリケーションパスワード」を入れて「保存」を押してください（<b>1つずつ入れて、そのつど「保存」でも大丈夫です</b>）。</li>
+        <li>保存のあと、設定（右上の歯車）で「通知を受け取る」を押してください。</li>
+      </ol>
+      <label class="f">GitHubの鍵（github_pat_ で始まる）${keyGet('token') ? '　<b>保存済み</b>' : ''}</label>
+      <input type="password" id="tok" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(keyGet('token') || '')}">
+      <label class="f">事務所サイトのログイン名（メールアドレスでも可）${keyGet('wpuser') ? '　<b>保存済み</b>' : ''}</label>
+      <input type="text" id="wpu" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(keyGet('wpuser') || '')}">
+      <label class="f">事務所サイトのアプリケーションパスワード（スペース入りの長い文字）${keyGet('wp') ? '　<b>保存済み</b>' : ''}</label>
+      <input type="password" id="wpp" autocomplete="off" autocapitalize="off" spellcheck="false" value="${esc(keyGet('wp') || '')}">
+      <button class="btn" id="saveKeys">保存</button>
+      <p class="muted">鍵とパスワードはこのiPhoneの中にだけ保存されます。GitHub（記事を読む・状態を記録する）と、事務所サイト（承認したときに予約公開する）にだけ使います。</p>
+    </div>`;
+}
+function bindSetup() {
+  const b = document.getElementById('saveKeys');
+  if (b) b.onclick = async () => {
+    const t = document.getElementById('tok').value.trim(), u = document.getElementById('wpu').value.trim(), w = document.getElementById('wpp').value.trim();
+    if (!t && !w && !u) return alert('入れてから「保存」を押してください');
+    if (t) await keySet('token', t);
+    if (u) await keySet('wpuser', u);
+    if (w) await keySet('wp', w);
+    state = null; route(true);
+  };
+}
+
+async function loadState(force) {
+  if (!state || force || Date.now() - lastLoad > 3 * 60 * 1000) {
+    state = (await ghGetRawJSON('記事の状態.json')) || {};
+    lastLoad = Date.now();
+  }
+  return state;
+}
+
+function itemCard(no, e) {
+  const when = e['公開予定'] ? jpWhen(e['公開予定']) : '';
+  return `<a class="card" href="#/a/${no}">
+    <div class="chips"><span class="chip">${esc(e['分類'] || '')}</span><span class="chip ${STATUS[e['状態']] || ''}">${esc(e['状態'] || '')}</span><span class="muted">${esc(when)}</span></div>
+    <h3>${esc(e['タイトル'] || ('記事No ' + no))}</h3></a>`;
+}
+
+async function renderHome(force) {
+  hideActions();
+  if (!ready()) { $view.innerHTML = setupHtml(); bindSetup(); return; }
+  if (!state) $view.innerHTML = '<div class="loading">読み込み中…</div>';
+  let st;
+  try { st = await loadState(force); }
+  catch (e) {
+    if (e.message === 'KEY') { $view.innerHTML = setupHtml('GitHubの鍵が正しくないか、期限が切れています。新しい鍵を入れてください。'); bindSetup(); return; }
+    $view.innerHTML = '<div class="banner err">読み込めませんでした。電波の良いところで右上の↻を押してください。</div>'; return;
+  }
+  const entries = Object.entries(st).map(([no, e]) => [Number(no), e]);
+  const by = (s) => entries.filter(([, e]) => e['状態'] === s).sort((a, b) => String(a[1]['公開予定']).localeCompare(String(b[1]['公開予定'])));
+  const waiting = [...by('確認待ち'), ...by('先生が修正中')];
+  const fixing = by('修正依頼');
+  const scheduled = by('公開予定');
+  const done = by('公開済み').reverse().slice(0, 10);
+  let html = `<div class="section-title">確認をお願いします（${waiting.length}本）</div>`;
+  html += waiting.length ? waiting.map(([n, e]) => itemCard(n, e)).join('') : '<div class="card empty"><strong>確認待ちの記事はありません</strong>公開日（月・水・金）の前の日の夕方に届きます。</div>';
+  if (fixing.length) html += `<div class="section-title">Claudeが修正中（次の夕方に届きます）</div>` + fixing.map(([n, e]) => itemCard(n, e)).join('');
+  if (scheduled.length) html += `<div class="section-title">公開予定</div>` + scheduled.map(([n, e]) => itemCard(n, e)).join('');
+  html += '<div id="planbox"></div>';
+  if (done.length) html += `<div class="section-title">最近公開した記事</div>` + done.map(([n, e]) => itemCard(n, e)).join('');
+  $view.innerHTML = html;
+  renderPlan(st);
+  afterPublish(st).then((s2) => { if (s2 !== st && location.hash.replace(/^#\/?$/, '') === '') renderHome(); });
+}
+
+async function renderPlan(st) {
+  const box = document.getElementById('planbox'); if (!box) return;
+  try {
+    const plan = await ghGetRawJSON('仕組み/記事計画.json');
+    const today = new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    const next = (plan['記事'] || []).filter((p) => p['公開予定日'] >= today && !st[String(p['No'])]).slice(0, 6);
+    if (!next.length) return;
+    box.innerHTML = `<div class="section-title">これからの予定</div><div class="card">${next.map((p) =>
+      `<div class="plan"><span class="d">${esc(jpDay(p['公開予定日']))}</span><span>${esc(p['タイトル案'])}<br><span class="muted">${esc(p['分類'])}</span></span></div>`).join('')}</div>`;
+  } catch (_) {}
+}
+
+async function renderArticle(no) {
+  hideActions();
+  $view.innerHTML = '<div class="loading">読み込み中…</div>';
+  let d, st;
+  try { st = await loadState(); d = await ghGetRawJSON(`公開用/${no}.json`); if (!d) throw new Error('記事が見つかりません'); }
+  catch (e) { $view.innerHTML = `<a class="back" href="#/">‹ 一覧へ</a><div class="banner err">読み込めませんでした（${esc(e.message)}）。</div>`; return; }
+  const e = st[no] || {};
+  const s = e['状態'];
+  let head = `<a class="back" href="#/">‹ 一覧へ</a>
+    <div class="chips" style="margin-bottom:6px"><span class="chip">${esc(d['分類'])}</span><span class="chip ${STATUS[s] || ''}">${esc(s || '')}</span></div>
+    <p class="muted" style="margin:0 0 10px">公開予定：${esc(jpWhen(d['公開予定']))}／${d['文字数']}字</p>`;
+  if (s === '修正依頼') head += `<div class="banner warn"><b>修正をお願い済みです</b>（次の夕方にClaudeが直して、もう一度届きます）<div class="note">${esc(e['修正依頼'] || '')}</div></div>`;
+  if (s === '先生が修正中') head += `<div class="banner warn">事務所サイトで直したあと、下の「承認して公開」を押してください。事務所サイトで直した内容のまま公開されます。</div>`;
+  if (s === '公開予定' || s === '公開済み') head += `<div class="banner ok">${s === '公開予定' ? esc(jpWhen(d['公開予定'])) + 'に公開されます。' : '公開済みです。'} ${e.URL ? `<a href="${esc(e.URL)}" target="_blank" rel="noopener">事務所サイトで見る</a>` : ''}</div>`;
+  if (d['未確認の事実']) head += `<div class="banner warn"><b>確かめきれなかった事実</b>（ご確認ください）${renderMd(d['未確認の事実'])}</div>`;
+  if (d['注意'] && d['注意'].length) head += `<div class="banner warn">${d['注意'].map(esc).join('<br>')}</div>`;
+  $view.innerHTML = head + `<div class="muted" style="margin:4px 2px">記事の画像（一覧に出ます）</div><div id="imgbox"><div class="loading">画像を作っています…</div></div>
+    <div style="height:12px"></div>
+    <article class="post"><h1>${esc(d['タイトル'])}</h1>${d['確認用HTML']}</article>
+    <details class="card" style="margin-top:12px"><summary>広告ルールの確認</summary><div class="md">${renderMd(d['広告ルールの確認'])}</div></details>
+    <details class="card"><summary>出典（確かめた公的機関の情報）</summary><div class="md">${renderMd(d['出典'])}</div></details>
+    <div id="fixbox"></div>`;
+  drawImage(d['画像']).then((cv) => { const b = document.getElementById('imgbox'); if (b) { cv.className = 'thumb'; b.innerHTML = ''; b.appendChild(cv); } });
+  if (s === '確認待ち' || s === '先生が修正中') {
+    $actions.innerHTML = `<div class="row"><button class="btn sub" id="fix">直してほしい</button><button class="btn ok" id="ok">承認して公開</button></div>
+      <div class="row"><button class="btn sub" id="self" style="flex:1;font-size:14px;padding:8px">事務所サイトで自分で直す</button></div>`;
+    $actions.hidden = false;
+    document.getElementById('ok').onclick = () => approve(no, d);
+    document.getElementById('fix').onclick = () => openFix(no, e);
+    document.getElementById('self').onclick = () => editInWP(no, d);
+  } else if (s === '公開予定') {
+    $actions.innerHTML = `<div class="row"><button class="btn sub" id="cancel" style="flex:1">公開予定を取り消す（下書きに戻す）</button></div>`;
+    $actions.hidden = false;
+    document.getElementById('cancel').onclick = () => cancelSchedule(no, e);
+  }
+}
+
+function busy(msg) { $actions.innerHTML = `<div class="row"><button class="btn" disabled style="flex:1">${esc(msg)}</button></div>`; $actions.hidden = false; }
+
+async function ensureImage(d, e) {
+  if (e.featured_media) return e.featured_media;
+  const cv = await drawImage(d['画像']);
+  const blob = await toBlob(cv);
+  const m = await wp('/wp/v2/media', { method: 'POST', body: blob,
+    headers: { 'Content-Type': 'image/jpeg', 'Content-Disposition': `attachment; filename="insight-${d['スラッグ']}.jpg"` } });
+  try { await wp(`/wp/v2/media/${m.id}`, { method: 'POST', json: { alt_text: d['タイトル'] } }); } catch (_) {}
+  return m.id;
+}
+
+async function approve(no, d) {
+  // 画面を開いたあとに記事が作り直されていたら、先生が読んだものと違うので、読み直してもらう
+  try {
+    const fresh = await ghGetRawJSON(`公開用/${no}.json`);
+    if (fresh && (fresh['本文'] !== d['本文'] || fresh['タイトル'] !== d['タイトル'])) {
+      alert('この記事は、画面を開いたあとに新しくなっています。最新の内容を表示し直しますので、もう一度ご確認ください。');
+      return route(true);
+    }
+  } catch (_) {}
+  const when = new Date(d['公開予定']);
+  const future = when.getTime() > Date.now() + 5 * 60 * 1000;
+  if (!confirm(future ? `${jpWhen(d['公開予定'])}に公開されるよう予約します。よろしいですか？` : '公開予定の時刻を過ぎているので、すぐに公開します。よろしいですか？')) return;
+  try {
+    const st = await loadState(true); const e = st[no] || {};
+    if (!['確認待ち', '先生が修正中'].includes(e['状態'])) { alert('この記事はすでに処理されています。'); return route(); }
+    busy('記事の画像を用意しています…');
+    const featured = await ensureImage(d, e);
+    busy(future ? '予約しています…' : '公開しています…');
+    const body = { status: future ? 'future' : 'publish', featured_media: featured, column_category: [d['分類ID']] };
+    if (future) body.date_gmt = d['公開予定_gmt'];
+    let post;
+    if (e.wp_id && e['状態'] === '先生が修正中') {
+      post = await wp(`/wp/v2/${POST_TYPE}/${e.wp_id}`, { method: 'POST', json: body }); // 先生が事務所サイトで直した中身は変えない
+    } else {
+      Object.assign(body, { title: d['タイトル'], content: d['本文'], slug: d['スラッグ'] });
+      post = e.wp_id ? await wp(`/wp/v2/${POST_TYPE}/${e.wp_id}`, { method: 'POST', json: body }) : await wp(`/wp/v2/${POST_TYPE}`, { method: 'POST', json: body });
+    }
+    busy('記録しています…');
+    await updateState({ [no]: { '状態': post.status === 'publish' ? '公開済み' : '公開予定', wp_id: post.id, URL: post.link,
+      featured_media: featured, '承認日時': nowJST(), '公開予定': d['公開予定'] } }, `アプリ：インサイトの記事No ${no} を承認`);
+    alert(post.status === 'publish' ? '公開しました。' : `${jpWhen(d['公開予定'])}に公開されます。`);
+    location.hash = '#/';
+  } catch (err) {
+    alert(err.message === 'WPKEY' ? '事務所サイトのログイン名かアプリケーションパスワードが正しくないか、取り消されています（設定で入れ直してください）。' :
+          err.message === 'KEY' ? 'GitHubの鍵が正しくないか、期限が切れています。' : '公開できませんでした：' + err.message);
+    route();
+  }
+}
+
+function openFix(no, e) {
+  const box = document.getElementById('fixbox');
+  box.innerHTML = `<div class="card"><h3>直してほしいところ</h3>
+    <p class="muted">直してほしい点を書いてください（音声入力も使えます）。次の夕方にClaudeが直して、もう一度届きます。${e.wp_id && e['状態'] === '先生が修正中' ? '<br><b>事務所サイトで直した内容は、Claudeの修正版で置きかわります。</b>' : ''}</p>
+    <textarea id="fixtext" placeholder="例：「社長が決めること」をもっと具体的に。よくある質問に〇〇を足してください。"></textarea>
+    <button class="btn" id="sendfix">送る</button></div>`;
+  box.scrollIntoView({ behavior: 'smooth' });
+  document.getElementById('sendfix').onclick = async () => {
+    const text = document.getElementById('fixtext').value.trim();
+    if (!text) return;
+    try {
+      await updateState({ [no]: { '状態': '修正依頼', '修正依頼': text, '依頼日時': nowJST() } }, `アプリ：インサイトの記事No ${no} の修正依頼`);
+      alert('修正をお願いしました。次の夕方に届きます。'); location.hash = '#/';
+    } catch (err) { alert('送れませんでした：' + err.message); }
+  };
+}
+
+async function editInWP(no, d) {
+  if (!confirm('事務所サイトに下書きを入れて、編集画面を開きます。直したあと、このアプリに戻って「承認して公開」を押してください。')) return;
+  const win = window.open('about:blank', '_blank');
+  try {
+    const st = await loadState(true); const e = st[no] || {};
+    busy('事務所サイトに下書きを入れています…');
+    const featured = await ensureImage(d, e);
+    let id = e.wp_id;
+    if (!id) {
+      const p = await wp(`/wp/v2/${POST_TYPE}`, { method: 'POST', json: { status: 'draft', title: d['タイトル'], content: d['本文'], slug: d['スラッグ'],
+        column_category: [d['分類ID']], featured_media: featured } });
+      id = p.id;
+    }
+    await updateState({ [no]: { '状態': '先生が修正中', wp_id: id, featured_media: featured } }, `アプリ：インサイトの記事No ${no} を先生が修正`);
+    const url = `${WP_ADMIN}/post.php?post=${id}&action=edit`;
+    if (win) win.location.href = url; else location.href = url;
+    route();
+  } catch (err) { if (win) win.close(); alert('下書きを入れられませんでした：' + err.message); route(); }
+}
+
+async function cancelSchedule(no, e) {
+  if (!confirm('公開予定を取り消して、下書きに戻します。よろしいですか？')) return;
+  try {
+    busy('取り消しています…');
+    await wp(`/wp/v2/${POST_TYPE}/${e.wp_id}`, { method: 'POST', json: { status: 'draft' } });
+    await updateState({ [no]: { '状態': '先生が修正中' } }, `アプリ：インサイトの記事No ${no} の公開予定を取り消し`);
+    alert('下書きに戻しました。'); route();
+  } catch (err) { alert('取り消せませんでした：' + err.message); route(); }
+}
+
+// ---------- 通知 ----------
+function b64ToU8(b64) {
+  const s = (b64 + '='.repeat((4 - b64.length % 4) % 4)).replace(/-/g, '+').replace(/_/g, '/');
+  const raw = atob(s); const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+async function saveSubscription(sub) {
+  for (let i = 0; i < 3; i++) {
+    const { data, sha } = await ghGetJSON('.push/subscriptions.json');
+    let list = Array.isArray(data) ? data : [];
+    const j = sub.toJSON();
+    list = list.filter((s) => s.endpoint !== j.endpoint);
+    list.push({ ...j, label: 'iPhone', added: new Date().toISOString() });
+    try { await ghPutJSON('.push/subscriptions.json', list, sha, 'iPhoneの通知を登録'); return; }
+    catch (e) { if (e.message !== 'CONFLICT') throw e; }
+  }
+}
+async function enablePush(msgEl) {
+  const say = (t, err) => { msgEl.textContent = t; msgEl.className = 'banner' + (err ? ' err' : ''); msgEl.hidden = false; };
+  if (!isStandalone()) return say('ホーム画面に追加したアイコンから開いてから、押してください。', true);
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return say('このiPhoneでは通知が使えません。iOSを16.4以降にしてください。', true);
+  try {
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') return say('通知が許可されていません。iPhoneの「設定」→「通知」→「花紋インサイト」で許可してください。', true);
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToU8(VAPID) });
+    say('登録しています…');
+    await saveSubscription(sub);
+    store.set('ki_push', '1');
+    say('通知の登録ができました。公開日の前の日の夕方に届きます。');
+  } catch (e) { say(e.message === 'KEY' ? 'GitHubの鍵に「書き込み」の許可が無いか、期限切れです。' : '登録できませんでした（' + e.message + '）。', true); }
+}
+
+function renderSettings() {
+  hideActions();
+  const perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+  const permText = { granted: '許可済み', denied: '拒否（iPhoneの設定で許可してください）', default: 'まだ', unsupported: '使えません（ホーム画面のアイコンから開いてください）' }[perm];
+  $view.innerHTML = `<a class="back" href="#/">‹ 一覧へ</a>
+    <div class="card"><h3>通知</h3><p class="muted">状態：${permText}${store.get('ki_push') ? '／登録済み' : ''}</p>
+      <div id="pmsg" class="banner" hidden></div>
+      <button class="btn" id="push" ${keyGet('token') ? '' : 'disabled'}>通知を受け取る</button>
+      <button class="btn sub" id="testn">この場で試しに通知を出す</button></div>
+    <div class="card"><h3>鍵とパスワード</h3>
+      <p class="muted">GitHubの鍵：${keyGet('token') ? '保存済み' : 'まだ'}／事務所サイトのパスワード：${keyGet('wp') ? '保存済み' : 'まだ'}（ログイン名：${esc(keyGet('wpuser') || 'まだ')}）</p>
+      <label class="f">新しいGitHubの鍵</label><input type="password" id="tok2" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label class="f">新しいログイン名</label><input type="text" id="wpu2" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <label class="f">新しいアプリケーションパスワード</label><input type="password" id="wp2" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button class="btn sub" id="save2">入れ替える</button>
+      <button class="btn sub" id="check">事務所サイトにつながるか確かめる</button>
+      <div id="cmsg" class="banner" hidden></div>
+      <button class="btn danger" id="del">このiPhoneから鍵とパスワードを消す</button></div>
+    <p class="muted" style="text-align:center">花紋インサイト ${VERSION}</p>`;
+  document.getElementById('push').onclick = () => enablePush(document.getElementById('pmsg'));
+  document.getElementById('testn').onclick = async () => {
+    const m = document.getElementById('pmsg');
+    try { const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification('インサイトの確認（1本）', { body: '（試し）通知はこのように届きます', icon: 'icon-192.png', tag: 'ki-test' });
+      m.textContent = '通知を出しました。画面の上に出ていれば成功です。'; m.className = 'banner'; m.hidden = false;
+    } catch (_) { m.textContent = '先に「通知を受け取る」を押して、通知を許可してください。'; m.className = 'banner err'; m.hidden = false; }
+  };
+  document.getElementById('save2').onclick = async () => {
+    const t = document.getElementById('tok2').value.trim(), u = document.getElementById('wpu2').value.trim(), w = document.getElementById('wp2').value.trim();
+    if (t) await keySet('token', t); if (u) await keySet('wpuser', u); if (w) await keySet('wp', w);
+    state = null; location.hash = '#/';
+  };
+  document.getElementById('check').onclick = async () => {
+    const m = document.getElementById('cmsg');
+    try { const me = await wp('/wp/v2/users/me?_fields=name'); m.textContent = `つながりました（${me.name}）`; m.className = 'banner ok'; }
+    catch (e) { m.textContent = e.message === 'WPKEY' ? 'ログイン名かパスワードが正しくないか、取り消されています。' : 'つながりませんでした：' + e.message; m.className = 'banner err'; }
+    m.hidden = false;
+  };
+  document.getElementById('del').onclick = async () => {
+    if (confirm('このiPhoneから鍵とパスワードを消しますか？（GitHub・事務所サイトの鍵そのものは消えません）')) {
+      await keySet('token', null); await keySet('wp', null); await keySet('wpuser', null); state = null; location.hash = '#/';
+    }
+  };
+}
+
+// ---------- 画面の切り替え ----------
+function route(force) {
+  const h = location.hash || '#/';
+  if (h === '#/settings') return renderSettings();
+  if (!ready()) return renderHome(force);
+  if (h.startsWith('#/a/')) return renderArticle(Number(h.slice(4)));
+  return renderHome(force);
+}
+window.addEventListener('hashchange', () => route());
+document.getElementById('gear').onclick = () => { location.hash = location.hash === '#/settings' ? '#/' : '#/settings'; };
+document.getElementById('reload').onclick = async (ev) => {
+  const b = ev.currentTarget; b.classList.add('spin');
+  try { if (keyGet('token')) await loadState(true); } catch (_) {}
+  b.classList.remove('spin'); route();
+};
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (_) {}
+    const h = location.hash || '';
+    if (Date.now() - lastLoad > 3 * 60 * 1000 && !h.startsWith('#/a/')) route(true); // 読んでいる・直している画面は作り直さない
+  }
+});
+try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (_) {}
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+restoreKeys().then(() => route());
+</script>
+</body>
+</html>
