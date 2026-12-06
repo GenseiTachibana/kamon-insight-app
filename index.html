@@ -129,7 +129,7 @@
 // ・鍵（GitHub の鍵・WordPress のアプリケーションパスワード）は、このiPhoneの中にだけ保存する
 // ・公開は月・水・金の12時（記事ごとの「公開予定」）
 // ============================================================
-const VERSION = 'v1.2'; // 2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え
+const VERSION = 'v1.3'; // 2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）
 const OWNER = 'GenseiTachibana';
 const REPO = 'kamon-insight';
 const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
@@ -464,7 +464,9 @@ async function renderArticle(no) {
     <p class="muted" style="margin:0 0 10px">公開予定：${esc(jpWhen(d['公開予定']))}／${d['文字数']}字</p>`;
   if (s === '修正依頼') head += `<div class="banner warn"><b>修正をお願い済みです</b>（次の夕方にClaudeが直して、もう一度届きます）<div class="note">${esc(e['修正依頼'] || '')}</div></div>`;
   if (s === '先生が修正中') head += `<div class="banner warn">事務所サイトで直したあと、下の「承認して公開」を押してください。事務所サイトで直した内容のまま公開されます。</div>`;
-  if (needsSwap(e)) head += withBody(e)
+  if (needsSwap(e)) head += !titlePending(e)
+    ? `<div class="banner warn"><b>本文を新しくしました。</b>下に出ているのが新しい本文です。お読みいただき、「${swapLabel(e)}」を押すと、事務所サイトに入ります（タイトル・画像・URL・公開の日時は変わりません）。</div>`
+    : withBody(e)
     ? `<div class="banner warn"><b>タイトル・画像・本文を新しくしました。</b>下に出ているのが新しい本文です。お読みいただき、「${swapLabel(e)}」を押すと、事務所サイトに入ります（URL・公開の日時は変わりません）。<div class="note">今：${esc(e['タイトル'] || '')}\n新：${esc(d['タイトル'])}</div></div>`
     : `<div class="banner warn"><b>タイトルと画像を新しくしました。</b>下の「${swapLabel(e)}」を押すと、事務所サイトに入ります（本文・URL・公開の日時は変わりません）。<div class="note">今：${esc(e['タイトル'] || '')}\n新：${esc(d['タイトル'])}</div></div>`;
   if (s === '公開予定' || s === '公開済み') head += `<div class="banner ok">${s === '公開予定' ? esc(jpWhen(d['公開予定'])) + 'に公開されます。' : '公開済みです。'} ${e.URL ? `<a href="${esc(e.URL)}" target="_blank" rel="noopener">事務所サイトで見る</a>` : ''}</div>`;
@@ -519,30 +521,37 @@ async function uploadImage(d) {
 // 古い版のアプリでタイトルと画像だけを差し替えても、「本文も差し替え」が残っていればボタンを出し続ける
 const needsSwap = (e) => !!(e && (e['差し替え待ち'] || e['本文も差し替え']) && e.wp_id && ['公開予定', '公開済み'].includes(e['状態']));
 const withBody = (e) => !!(e && e['本文も差し替え']);
-const swapLabel = (e) => withBody(e) ? 'タイトル・画像・本文を差し替える' : 'タイトルと画像を差し替える';
+const titlePending = (e) => !!(e && e['差し替え待ち']); // タイトルと画像がまだ事務所サイトに入っていない
+const swapLabel = (e) => !titlePending(e) ? '本文を差し替える' : withBody(e) ? 'タイトル・画像・本文を差し替える' : 'タイトルと画像を差し替える';
 async function replaceTitleImage(no, d, shown) {
-  const body = withBody(shown);
-  if (!confirm(body
+  const body = withBody(shown), title = titlePending(shown);
+  if (!confirm(!title
+    ? '事務所サイトのこの記事の本文を、この画面の新しい本文に差し替えます。事務所サイトで本文を直していた場合は、その直しも置き換わります。タイトル・画像・URL・公開の日時は変わりません。よろしいですか？'
+    : body
     ? '事務所サイトのこの記事の、タイトル・画像・本文を、この画面の新しいものに差し替えます。事務所サイトで本文を直していた場合は、その直しも置き換わります。URL・公開の日時は変わりません。よろしいですか？'
     : '事務所サイトのこの記事の、タイトルと画像を新しいものに差し替えます。本文・URL・公開の日時は変わりません。よろしいですか？')) return;
   try {
     const st = await loadState(true); const e = st[no] || {};
     if (!needsSwap(e)) { alert('この記事は、すでに差し替え済みか、差し替えできる状態ではありません。'); return route(true); }
     const fresh = await ghGetRawJSON(`公開用/${no}.json`);
-    if (!fresh || withBody(e) !== body || fresh['タイトル'] !== d['タイトル'] || fresh['本文'] !== d['本文'] || JSON.stringify(fresh['画像']) !== JSON.stringify(d['画像'])) {
+    if (!fresh || withBody(e) !== body || titlePending(e) !== title || fresh['タイトル'] !== d['タイトル'] || fresh['本文'] !== d['本文'] || JSON.stringify(fresh['画像']) !== JSON.stringify(d['画像'])) {
       alert('この記事は、画面を開いたあとに新しくなっています。最新の内容を表示し直しますので、もう一度ご確認ください。');
       return route(true);
     }
-    busy('新しい画像を作っています…');
-    const media = await uploadImage(d);
-    busy('事務所サイトを差し替えています…');
-    const json = { title: d['タイトル'], featured_media: media };
+    const json = {};
+    if (title) {
+      busy('新しい画像を作っています…');
+      Object.assign(json, { title: d['タイトル'], featured_media: await uploadImage(d) });
+    }
     if (body) json.content = d['本文'];
+    busy('事務所サイトを差し替えています…');
     await wp(`/wp/v2/${POST_TYPE}/${e.wp_id}`, { method: 'POST', json });
     busy('記録しています…');
-    const rec = { 'タイトル': d['タイトル'], featured_media: media, '差し替え待ち': false, '差し替え日時': nowJST() };
+    const rec = { '差し替え待ち': false, '差し替え日時': nowJST() };
+    if (title) Object.assign(rec, { 'タイトル': d['タイトル'], featured_media: json.featured_media });
     if (body) rec['本文も差し替え'] = false;
-    await updateState({ [no]: rec }, `アプリ：インサイトの記事No ${no} の${body ? 'タイトル・画像・本文' : 'タイトルと画像'}を差し替え`);
+    const what = title && body ? 'タイトル・画像・本文' : title ? 'タイトルと画像' : '本文';
+    await updateState({ [no]: rec }, `アプリ：インサイトの記事No ${no} の${what}を差し替え`);
     alert('差し替えました。');
     route(true);
   } catch (err) {
