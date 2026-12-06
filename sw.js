@@ -1,6 +1,6 @@
 // 花紋インサイト（企業法務インサイトの確認）アプリ：通知の受け取りと、画面の部品の保存（電波が弱いときのため）
-const CACHE = 'ki-shell-v1';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+const CACHE = 'ki-shell-v2'; // 2026-12-06 画像のロゴの部品を足した
+const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './logo-yoko-c.png', './logo-symbol.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
