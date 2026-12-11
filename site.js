@@ -8,6 +8,7 @@
 'use strict';
 const SITE_FILE = '事務所サイトの直し.json';
 const SITE_DIR = '事務所サイトの直し/';
+const SITE_KAZU = '事務所サイトの数.json'; // 月ごとの問い合わせの数（Mac の kazu.py が毎月3日に書く。数だけ）
 const SITE_ID = /^S-\d{8}-\d{2}$/;
 const SITE_IMG = /^[A-Za-z0-9_\-前後]+\.(?:jpe?g|png)$/; // その直しのフォルダの中の画像の名前だけ（/ や .. を含まない）
 const SITE_SIZE = { '大': '大きな直し', '小': '小さな直し' };
@@ -46,6 +47,50 @@ function siteWeekLabel(week) {
 function siteWhen(s) {
   const m = /(\d{4})[-/](\d{1,2})[-/](\d{1,2})[ T](\d{1,2}):(\d{2})/.exec(s || '');
   return m ? `${+m[2]}/${+m[3]} ${+m[4]}:${m[5]}` : '';
+}
+
+// 月の報告：数えた月はすべて、数えていない月は目安として新しい3か月まで（新しい月から）
+function siteMonthRows(doc) {
+  const months = Array.isArray(doc && doc['月']) ? doc['月'] : [];
+  const start = String((doc && doc['数え始め']) || '');
+  const label = (ym) => {
+    const m = /^(\d{4})-(\d{2})$/.exec(ym || '');
+    if (!m) return String(ym || '');
+    const since = start.slice(0, 7) === ym ? `（${+start.slice(8, 10)}日から）` : '';
+    return `${m[1]}年${+m[2]}月${since}`;
+  };
+  const rows = [];
+  let notCounted = 0;
+  for (const x of months) {
+    const r = siteObj(x);
+    if (r['数えた']) {
+      rows.push({ ym: r['月'], label: label(r['月']), counted: true, kaisha: r['会社'], kojin: r['個人'], tel: r['電話のタップ'] });
+    } else if (notCounted < 3) {
+      notCounted++;
+      rows.push({ ym: r['月'], label: label(r['月']), counted: false, note: `数えていない（目安：フォーム送信 ${+r['フォーム送信の目安'] || 0}）` });
+    }
+  }
+  return rows;
+}
+
+function siteMonthTable(doc) {
+  const rows = siteMonthRows(doc);
+  const title = '<div class="section-title">月の報告（サイトからの会社の問い合わせ）</div>';
+  if (!rows.length) {
+    return title + '<div class="card empty"><strong>まだありません</strong>問い合わせを数える設定を公開すると、次の月の3日から毎月ここに出ます。</div>';
+  }
+  const td = 'style="padding:6px 4px;border-bottom:1px solid var(--line);text-align:right"';
+  const tdl = 'style="padding:6px 4px;border-bottom:1px solid var(--line)"';
+  let h = '<div class="card"><table style="width:100%;border-collapse:collapse;font-size:14.5px">'
+    + `<tr><th ${tdl}>月</th><th ${td}>会社</th><th ${td}>個人</th><th ${td}>電話</th></tr>`;
+  for (const r of rows) {
+    h += r.counted
+      ? `<tr><td ${tdl}>${siteEsc(r.label)}</td><td ${td}><strong>${siteEsc(r.kaisha)}</strong></td><td ${td}>${siteEsc(r.kojin)}</td><td ${td}>${siteEsc(r.tel)}</td></tr>`
+      : `<tr><td ${tdl}>${siteEsc(r.label)}</td><td colspan="3" class="muted" ${tdl}>${siteEsc(r.note)}</td></tr>`;
+  }
+  h += '</table><div class="muted" style="margin-top:8px">会社＝問い合わせフォームで「法人・経営者の方」を選んで送れたもの。電話＝電話番号のリンクを押した回数（会社か個人かは分かりません）。'
+    + (siteWhen(doc && doc['更新']) ? `更新 ${siteEsc(siteWhen(doc['更新']))}` : '') + '</div></div>';
+  return title + h;
 }
 
 function siteChips(e) {
@@ -167,9 +212,7 @@ async function siteHome() {
     top.innerHTML = `<div class="section-title">事務所サイトの直しの承認をお願いします（${L.machi.length}件）</div>`
       + L.machi.map((id) => siteCard(id, all[id])).join('');
   }
-  if (L.ichiran.length || L.hokoku.length) {
-    bottom.innerHTML = '<div class="section-title">事務所サイトの直し</div><a class="card" href="#/site"><h3>週の報告と、これまでの直し</h3></a>';
-  }
+  bottom.innerHTML = '<div class="section-title">事務所サイト</div><a class="card" href="#/site"><h3>月の報告（会社の問い合わせ）と、直しの記録</h3></a>';
 }
 
 async function siteRenderList(force) {
@@ -178,12 +221,15 @@ async function siteRenderList(force) {
   let s;
   try { s = await siteLoad(force); }
   catch (e) { $view.innerHTML = `<a class="back" href="#/">‹ 一覧へ</a><div class="banner err">読み込めませんでした（${siteEsc(siteErr(e))}）。電波の良いところで右上の↻を押してください。</div>`; return; }
+  let kazu = null;
+  try { kazu = await ghGetRawJSON(SITE_KAZU); } catch (_) {} // 読めなくても直しの一覧は出す
   if (location.hash !== '#/site') return;
   const L = siteLists(s), all = siteObj(s['直し']);
   let h = '<a class="back" href="#/">‹ 一覧へ</a>';
   h += `<div class="section-title">承認をお願いします（${L.machi.length}件）</div>`;
   h += L.machi.length ? L.machi.map((id) => siteCard(id, all[id])).join('')
     : '<div class="card empty"><strong>承認待ちの直しはありません</strong>大きな直しは、Claude が写しで確かめたあとに届きます。</div>';
+  h += siteMonthTable(kazu);
   for (const w of L.hokoku.slice(0, 4)) {
     h += `<div class="section-title">${siteEsc(siteWeekLabel(w.week))}に入れた小さな直し（${w.ids.length}件）</div>` + w.ids.map((id) => siteCard(id, all[id])).join('');
   }
@@ -283,5 +329,5 @@ if (typeof window !== 'undefined' && window.addEventListener) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { siteLists, siteWeekLabel, siteWhen, siteCard, siteDetail, siteButtons, siteUpdate };
+  module.exports = { siteLists, siteWeekLabel, siteWhen, siteMonthRows, siteMonthTable, siteCard, siteDetail, siteButtons, siteUpdate };
 }

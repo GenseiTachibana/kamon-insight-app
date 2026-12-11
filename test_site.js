@@ -148,6 +148,46 @@ test('ぶつかったら読み直してやり直す', async () => {
   assert.strictEqual(remote.data['直し'][C]['状態'], '見送り');
 });
 
+// ---------- 月の報告（事務所サイトの数.json。Mac の kazu.py が毎月3日に書く） ----------
+const NOT = (ym, n) => ({ '月': ym, '数えた': false, '会社': null, '個人': null, '取材': null, '選ばず': null, '電話のタップ': null, 'フォーム送信の目安': n });
+const kazu = {
+  '更新': '2027-01-03 07:10', '数え始め': '2026-12-11',
+  '月': [
+    { '月': '2027-01', '数えた': true, '会社': 0, '個人': 1, '取材': 0, '選ばず': 0, '電話のタップ': 2, 'フォーム送信の目安': 1 },
+    { '月': '2026-12', '数えた': true, '会社': 3, '個人': 2, '取材': 1, '選ばず': 0, '電話のタップ': 5, 'フォーム送信の目安': 7 },
+    NOT('2026-11', 4), NOT('2026-10', 0), NOT('2026-09', 2), NOT('2026-08', 1),
+  ],
+};
+
+test('月の報告は新しい月から（会社・個人・電話のタップ）。数え始めの月は途中からと分かる', () => {
+  const R = s.siteMonthRows(kazu);
+  assert.deepStrictEqual(R.slice(0, 2).map((r) => [r.label, r.kaisha, r.kojin, r.tel]),
+    [['2027年1月', 0, 1, 2], ['2026年12月（11日から）', 3, 2, 5]]);
+});
+
+test('数えていない月は 0 件と見せず「数えていない（目安：フォーム送信 N）」。3か月まで', () => {
+  const R = s.siteMonthRows(kazu);
+  const not = R.filter((r) => !r.counted);
+  assert.deepStrictEqual(not.map((r) => r.label), ['2026年11月', '2026年10月', '2026年9月']);
+  assert.strictEqual(not[0].note, '数えていない（目安：フォーム送信 4）');
+  const h = s.siteMonthTable(kazu);
+  assert.ok(h.includes('数えていない（目安：フォーム送信 4）'));
+  assert.ok(!h.includes('2026年8月'));
+  assert.ok(h.includes('会社'));
+});
+
+test('数のファイルがまだないときは「まだありません」', () => {
+  for (const x of [null, {}, { '月': null }]) {
+    assert.deepStrictEqual(s.siteMonthRows(x), []);
+    assert.ok(s.siteMonthTable(x).includes('まだありません'));
+  }
+});
+
+test('月の表は中身をそのまま HTML にしない', () => {
+  const h = s.siteMonthTable({ '数え始め': null, '月': [NOT('<b>x</b>', 1)] });
+  assert.ok(!h.includes('<b>x</b>'));
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {
