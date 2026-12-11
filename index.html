@@ -142,7 +142,7 @@
 // ・鍵（GitHub の鍵・WordPress のアプリケーションパスワード）は、このiPhoneの中にだけ保存する
 // ・公開は月・水・金の12時（記事ごとの「公開予定」）
 // ============================================================
-const VERSION = 'v1.6'; // 2026-12-11 事務所サイトの月の報告（会社の問い合わせの数。site.js）。v1.5：同日 事務所サイトの直しの欄。v1.4：2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
+const VERSION = 'v1.7'; // 2026-12-11 修正依頼は18:30か21:30に直る（夜の係）。v1.6：2026-12-11 事務所サイトの月の報告（会社の問い合わせの数。site.js）。v1.5：同日 事務所サイトの直しの欄。v1.4：2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
 const OWNER = 'GenseiTachibana';
 const REPO = 'kamon-insight';
 const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
@@ -443,7 +443,7 @@ async function renderHome(force) {
   let html = swaps.length ? `<div class="section-title">事務所サイトへの差し替えをお願いします（${swaps.length}本）</div>` + swaps.map(([n, e]) => itemCard(n, e)).join('') : '';
   html += `<div class="section-title">確認をお願いします（${waiting.length}本）</div>`;
   html += waiting.length ? waiting.map(([n, e]) => itemCard(n, e)).join('') : '<div class="card empty"><strong>確認待ちの記事はありません</strong>公開日（月・水・金）の前の日の夕方に届きます。</div>';
-  if (fixing.length) html += `<div class="section-title">Claudeが修正中（次の夕方に届きます）</div>` + fixing.map(([n, e]) => itemCard(n, e)).join('');
+  if (fixing.length) html += `<div class="section-title">Claudeが修正中（18:30か21:30に届きます）</div>` + fixing.map(([n, e]) => itemCard(n, e)).join('');
   if (scheduled.length) html += `<div class="section-title">公開予定</div>` + scheduled.map(([n, e]) => itemCard(n, e)).join('');
   html += '<div id="planbox"></div>';
   if (done.length) html += `<div class="section-title">最近公開した記事</div>` + done.map(([n, e]) => itemCard(n, e)).join('');
@@ -476,7 +476,7 @@ async function renderArticle(no) {
   let head = `<a class="back" href="#/">‹ 一覧へ</a>
     <div class="chips" style="margin-bottom:6px"><span class="chip">${esc(d['分類'])}</span><span class="chip ${STATUS[s] || ''}">${esc(s || '')}</span></div>
     <p class="muted" style="margin:0 0 10px">公開予定：${esc(jpWhen(d['公開予定']))}／${d['文字数']}字</p>`;
-  if (s === '修正依頼') head += `<div class="banner warn"><b>修正をお願い済みです</b>（次の夕方にClaudeが直して、もう一度届きます）<div class="note">${esc(e['修正依頼'] || '')}</div></div>`;
+  if (s === '修正依頼') head += `<div class="banner warn"><b>修正をお願い済みです</b>（18:30か21:30にClaudeが直して、もう一度届きます。21:30より後のご依頼は翌日の夕方）<div class="note">${esc(e['修正依頼'] || '')}</div></div>`;
   if (s === '先生が修正中') head += `<div class="banner warn">事務所サイトで直したあと、下の「承認して公開」を押してください。事務所サイトで直した内容のまま公開されます。</div>`;
   if (needsSwap(e)) head += !titlePending(e)
     ? `<div class="banner warn"><b>本文を新しくしました。</b>下に出ているのが新しい本文です。お読みいただき、「${swapLabel(e)}」を押すと、事務所サイトに入ります（タイトル・画像・URL・公開の日時は変わりません）。</div>`
@@ -617,7 +617,7 @@ async function approve(no, d) {
 function openFix(no, e) {
   const box = document.getElementById('fixbox');
   box.innerHTML = `<div class="card"><h3>直してほしいところ</h3>
-    <p class="muted">直してほしい点を書いてください（音声入力も使えます）。次の夕方にClaudeが直して、もう一度届きます。${e.wp_id && e['状態'] === '先生が修正中' ? '<br><b>事務所サイトで直した内容は、Claudeの修正版で置きかわります。</b>' : ''}</p>
+    <p class="muted">直してほしい点を書いてください（音声入力も使えます）。18:30か21:30にClaudeが直して、もう一度届きます（21:30より後のご依頼は翌日の夕方）。${e.wp_id && e['状態'] === '先生が修正中' ? '<br><b>事務所サイトで直した内容は、Claudeの修正版で置きかわります。</b>' : ''}</p>
     <textarea id="fixtext" placeholder="例：「社長が決めること」をもっと具体的に。よくある質問に〇〇を足してください。"></textarea>
     <button class="btn" id="sendfix">送る</button></div>`;
   box.scrollIntoView({ behavior: 'smooth' });
@@ -626,7 +626,7 @@ function openFix(no, e) {
     if (!text) return;
     try {
       await updateState({ [no]: { '状態': '修正依頼', '修正依頼': text, '依頼日時': nowJST() } }, `アプリ：インサイトの記事No ${no} の修正依頼`);
-      alert('修正をお願いしました。次の夕方に届きます。'); location.hash = '#/';
+      alert('修正をお願いしました。18:30か21:30に届きます（21:30より後は翌日の夕方）。'); location.hash = '#/';
     } catch (err) { alert('送れませんでした：' + err.message); }
   };
 }
