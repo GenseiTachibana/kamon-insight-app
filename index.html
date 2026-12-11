@@ -103,6 +103,18 @@
   article.post th, article.post td { border-color: var(--line) !important; padding: 6px 8px !important; }
   details.card summary { font-weight: 800; cursor: pointer; }
   details.card .md { font-size: 14.5px; }
+  /* 事務所サイトの直しの欄（site.js） */
+  .chip.st-err { background: transparent; border: 1px solid var(--danger); color: var(--danger); }
+  h2.site-h { font-size: 19px; line-height: 1.55; margin: 6px 0 12px; }
+  .site-label { font-size: 12.5px; color: var(--muted); font-weight: 800; margin: 8px 0 2px; }
+  .site-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; margin-top: 10px; }
+  .site-pair figure { margin: 0; }
+  .site-pair figcaption { font-size: 12.5px; color: var(--muted); font-weight: 800; margin-bottom: 4px; }
+  .site-pair img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 8px; cursor: zoom-in; }
+  .site-pair img:not([src]) { aspect-ratio: 9 / 16; background: var(--accent-soft); }
+  .site-zoom { position: fixed; inset: 0; z-index: 50; background: rgba(10, 14, 24, .94); overflow-y: auto; -webkit-overflow-scrolling: touch; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
+  .site-zoom p { color: #fff; text-align: center; font-size: 13px; margin: 10px 0; }
+  .site-zoom img { width: 100%; height: auto; display: block; }
   .md ul { padding-left: 1.2em; margin: 6px 0; } .md li { margin: 3px 0; } .md p { margin: 6px 0; }
   .note { white-space: pre-wrap; font-size: 15px; }
 </style>
@@ -121,6 +133,7 @@
 <main id="view"><div class="loading">読み込み中…</div></main>
 <div class="actions" id="actions" hidden></div>
 
+<script src="site.js"></script>
 <script>
 // ============================================================
 // 花紋インサイト（事務所サイト「企業法務インサイト」の記事の確認アプリ）
@@ -129,7 +142,7 @@
 // ・鍵（GitHub の鍵・WordPress のアプリケーションパスワード）は、このiPhoneの中にだけ保存する
 // ・公開は月・水・金の12時（記事ごとの「公開予定」）
 // ============================================================
-const VERSION = 'v1.4'; // 2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
+const VERSION = 'v1.5'; // 2026-12-11 事務所サイトの直しの欄（site.js）。v1.4：2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
 const OWNER = 'GenseiTachibana';
 const REPO = 'kamon-insight';
 const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
@@ -434,8 +447,9 @@ async function renderHome(force) {
   if (scheduled.length) html += `<div class="section-title">公開予定</div>` + scheduled.map(([n, e]) => itemCard(n, e)).join('');
   html += '<div id="planbox"></div>';
   if (done.length) html += `<div class="section-title">最近公開した記事</div>` + done.map(([n, e]) => itemCard(n, e)).join('');
-  $view.innerHTML = html;
+  $view.innerHTML = '<div id="sitetop"></div>' + html + '<div id="sitebottom"></div>';
   renderPlan(st);
+  if (typeof siteHome === 'function') siteHome();
   afterPublish(st).then((s2) => { if (s2 !== st && location.hash.replace(/^#\/?$/, '') === '') renderHome(); });
 }
 
@@ -733,6 +747,10 @@ function route(force) {
   if (h === '#/settings') return renderSettings();
   if (!ready()) return renderHome(force);
   if (h.startsWith('#/a/')) return renderArticle(Number(h.slice(4)));
+  if (h === '#/site' || h.startsWith('#/site/')) { // 事務所サイトの直し（site.js）
+    if (typeof siteRenderList !== 'function') { hideActions(); $view.innerHTML = '<a class="back" href="#/">‹ 一覧へ</a><div class="banner err">事務所サイトの欄を読み込めませんでした。電波の良いところで右上の↻を押してください。</div>'; return; }
+    return h === '#/site' ? siteRenderList(force) : siteRenderItem(h.slice(7));
+  }
   return renderHome(force);
 }
 window.addEventListener('hashchange', () => route());
@@ -740,13 +758,14 @@ document.getElementById('gear').onclick = () => { location.hash = location.hash 
 document.getElementById('reload').onclick = async (ev) => {
   const b = ev.currentTarget; b.classList.add('spin');
   try { if (keyGet('token')) await loadState(true); } catch (_) {}
+  if (typeof siteReset === 'function') siteReset();
   b.classList.remove('spin'); route();
 };
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (_) {}
     const h = location.hash || '';
-    if (Date.now() - lastLoad > 3 * 60 * 1000 && !h.startsWith('#/a/')) route(true); // 読んでいる・直している画面は作り直さない
+    if (Date.now() - lastLoad > 3 * 60 * 1000 && !h.startsWith('#/a/') && !h.startsWith('#/site/')) route(true); // 読んでいる・直している画面は作り直さない
   }
 });
 try { navigator.clearAppBadge && navigator.clearAppBadge(); } catch (_) {}
