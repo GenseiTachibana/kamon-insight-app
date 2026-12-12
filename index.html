@@ -135,6 +135,7 @@
 <div class="actions" id="actions" hidden></div>
 
 <script src="site.js"></script>
+<script src="news.js"></script>
 <script>
 // ============================================================
 // 花紋インサイト（事務所サイト「企業法務インサイト」の記事の確認アプリ）
@@ -143,7 +144,7 @@
 // ・鍵（GitHub の鍵・WordPress のアプリケーションパスワード）は、このiPhoneの中にだけ保存する
 // ・公開は月・水・金の12時（記事ごとの「公開予定」）
 // ============================================================
-const VERSION = 'v1.8'; // 2026-12-12 事務所サイトの新しいページは「画面で見る」で後の画面だけを出す。v1.7：2026-12-11 修正依頼は18:30か21:30に直る（夜の係）。v1.6：2026-12-11 事務所サイトの月の報告（会社の問い合わせの数。site.js）。v1.5：同日 事務所サイトの直しの欄。v1.4：2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
+const VERSION = 'v1.9'; // 2026-12-12 事務所サイトのお知らせの欄（news.js。承認すると毎月1日10:00などに予約公開）。v1.8：同日 事務所サイトの新しいページは「画面で見る」で後の画面だけを出す。v1.7：2026-12-11 修正依頼は18:30か21:30に直る（夜の係）。v1.6：2026-12-11 事務所サイトの月の報告（会社の問い合わせの数。site.js）。v1.5：同日 事務所サイトの直しの欄。v1.4：2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
 const OWNER = 'GenseiTachibana';
 const REPO = 'kamon-insight';
 const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
@@ -446,11 +447,12 @@ async function renderHome(force) {
   html += waiting.length ? waiting.map(([n, e]) => itemCard(n, e)).join('') : '<div class="card empty"><strong>確認待ちの記事はありません</strong>公開日（月・水・金）の前の日の夕方に届きます。</div>';
   if (fixing.length) html += `<div class="section-title">Claudeが修正中（18:30か21:30に届きます）</div>` + fixing.map(([n, e]) => itemCard(n, e)).join('');
   if (scheduled.length) html += `<div class="section-title">公開予定</div>` + scheduled.map(([n, e]) => itemCard(n, e)).join('');
-  html += '<div id="planbox"></div>';
+  html += '<div id="newsbox"></div><div id="planbox"></div>';
   if (done.length) html += `<div class="section-title">最近公開した記事</div>` + done.map(([n, e]) => itemCard(n, e)).join('');
   $view.innerHTML = '<div id="sitetop"></div>' + html + '<div id="sitebottom"></div>';
   renderPlan(st);
   if (typeof siteHome === 'function') siteHome();
+  if (typeof newsHome === 'function') newsHome(); // 事務所サイトのお知らせ（news.js）
   afterPublish(st).then((s2) => { if (s2 !== st && location.hash.replace(/^#\/?$/, '') === '') renderHome(); });
 }
 
@@ -748,6 +750,10 @@ function route(force) {
   if (h === '#/settings') return renderSettings();
   if (!ready()) return renderHome(force);
   if (h.startsWith('#/a/')) return renderArticle(Number(h.slice(4)));
+  if (h.startsWith('#/n/')) { // 事務所サイトのお知らせ（news.js）
+    if (typeof newsRenderItem !== 'function') { hideActions(); $view.innerHTML = '<a class="back" href="#/">‹ 一覧へ</a><div class="banner err">お知らせの欄を読み込めませんでした。電波の良いところで右上の↻を押してください。</div>'; return; }
+    return newsRenderItem(h.slice(4));
+  }
   if (h === '#/site' || h.startsWith('#/site/')) { // 事務所サイトの直し（site.js）
     if (typeof siteRenderList !== 'function') { hideActions(); $view.innerHTML = '<a class="back" href="#/">‹ 一覧へ</a><div class="banner err">事務所サイトの欄を読み込めませんでした。電波の良いところで右上の↻を押してください。</div>'; return; }
     return h === '#/site' ? siteRenderList(force) : siteRenderItem(h.slice(7));
