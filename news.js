@@ -15,6 +15,7 @@ const NEWS_STATUS = { '確認待ち': 'st-wait', '修正依頼': 'st-wait', '公
 const NEWS_MARGIN = 5 * 60 * 1000; // これより近い公開予定は、次の10:00に回す（予約の手前で公開の時刻を過ぎないため）
 const NEWS_HOUR_UTC = 1;           // 10:00（日本時間）＝ 1:00（GMT）
 const NEWS_WD = '日月火水木金土';
+const NEWS_CATS = [21, 22];       // ニュース・セミナー（仕組み/prepare_oshirase.py の CATS と同じ番号）
 
 const newsEsc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const newsObj = (x) => (x && typeof x === 'object' && !Array.isArray(x) ? x : {});
@@ -160,7 +161,31 @@ async function newsRenderItem(raw) {
   }
 }
 
+let newsApproving = false; // 「承認して予約」を続けて押しても、1回だけ動かす（2本目の投稿を作らない）
+
+// 押せるボタンを止める・戻す（node のテストでは $actions がないので何もしない）
+function newsLock(on) {
+  if (typeof $actions === 'undefined' || !$actions || !$actions.querySelectorAll) return;
+  $actions.querySelectorAll('button').forEach((b) => { b.disabled = on; });
+}
+
+// 同じスラッグのお知らせ（ニュース・セミナーの分類）が事務所サイトにあれば、その番号を返す。
+// 予約のあとで記録に失敗して押し直したとき、同じ投稿を直して2本目を作らないため
+async function newsFindPost(slug) {
+  if (!slug) return null;
+  const list = await wp(`/wp/v2/posts?slug=${encodeURIComponent(slug)}&status=publish,future,draft,pending,private&context=edit&_fields=id,categories`);
+  const hit = (Array.isArray(list) ? list : []).find((p) => (p.categories || []).some((c) => NEWS_CATS.includes(c)));
+  return hit ? hit.id : null;
+}
+
 async function newsApprove(no, d) {
+  if (newsApproving) return;
+  newsApproving = true;
+  newsLock(true);
+  try { await newsApproveOnce(no, d); } finally { newsApproving = false; newsLock(false); }
+}
+
+async function newsApproveOnce(no, d) {
   // 画面を開いたあとに作り直されていたら、先生が読んだものと違うので、読み直してもらう
   try {
     const fresh = await ghGetRawJSON(`${NEWS_DIR}${no}.json`);
@@ -172,12 +197,14 @@ async function newsApprove(no, d) {
   const now = Date.now();
   const w = newsWhen(d['公開予定'], now);
   if (!confirm(`${newsJpWhen(w.iso)}に公開されるよう予約します。よろしいですか？`)) return;
+  let post = null;
   try {
     const st = await newsLoad(); const e = newsObj(st[no]);
     if (e['状態'] !== '確認待ち') { alert('このお知らせはすでに処理されています。'); return route(); }
     busy('予約しています…');
-    const b = newsPostBody(d, e, now);
-    const post = await wp(b.path, { method: 'POST', json: b.json });
+    const id = e.wp_id || await newsFindPost(d['スラッグ']);
+    const b = newsPostBody(d, { wp_id: id }, now);
+    post = await wp(b.path, { method: 'POST', json: b.json });
     busy('記録しています…');
     await newsUpdate({ [no]: { '状態': post.status === 'publish' ? '公開済み' : '公開予定', wp_id: post.id, URL: post.link,
       '承認日時': nowJST(), '公開予定': w.iso } }, `アプリ：お知らせNo ${no} を承認`);
@@ -185,7 +212,9 @@ async function newsApprove(no, d) {
     location.hash = '#/';
   } catch (err) {
     alert(err.message === 'WPKEY' ? '事務所サイトのログイン名かアプリケーションパスワードが正しくないか、取り消されています（設定で入れ直してください）。' :
-          err.message === 'KEY' ? 'GitHubの鍵が正しくないか、期限が切れています。' : '予約できませんでした：' + err.message);
+          err.message === 'KEY' ? 'GitHubの鍵が正しくないか、期限が切れています。' :
+          post ? `事務所サイトには入りましたが、アプリの記録を残せませんでした（${err.message}）。電波の良いところで、もう一度「承認して予約」を押してください（同じ投稿を直すだけで、2本にはなりません）。` :
+          '予約できませんでした：' + err.message);
     route();
   }
 }
@@ -218,5 +247,5 @@ async function newsCancel(no, e) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { newsLists, newsWhen, newsJpWhen, newsIsoJST, newsPostBody, newsCard };
+  module.exports = { newsLists, newsWhen, newsJpWhen, newsIsoJST, newsPostBody, newsCard, newsApprove };
 }

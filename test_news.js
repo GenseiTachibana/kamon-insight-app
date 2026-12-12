@@ -79,6 +79,66 @@ test('日付の見せ方：日本時間で「1月1日（金）10:00」', () => {
   assert.strictEqual(n.newsJpWhen('2027-01-01T10:00:00+09:00'), '1月1日（金）10:00');
 });
 
+// ---------- 承認の流れ（偽の GitHub と WordPress。index.html の道具を global に置いて、news.js の newsApprove をそのまま動かす） ----------
+function fakeEnv({ putFails = 0, existing = [] } = {}) {
+  const st = { '1': { '状態': '確認待ち', 'タイトル': '年末年始の休業のお知らせ', '公開予定': '2026-12-26T10:00:00+09:00', 'ファイル': 'お知らせ/下書き/a.md' } };
+  const d = { 'No': '1', 'タイトル': '年末年始の休業のお知らせ', 'スラッグ': 'nenmatsu-2026', '分類ID': 21, '本文': '<p>本文</p>',
+    '確認用HTML': '<p>本文</p>', '公開予定': '2099-12-26T10:00:00+09:00' };
+  const log = { creates: 0, posts: [], confirms: 0, alerts: [] };
+  const posts = existing.slice();
+  let fails = putFails;
+  let nextId = 77;
+  global.ghGetRawJSON = async (p) => (p === 'お知らせの状態.json' ? JSON.parse(JSON.stringify(st)) : p === 'お知らせ/公開用/1.json' ? d : null);
+  global.ghGetJSON = async () => ({ data: JSON.parse(JSON.stringify(st)), sha: 'x' });
+  global.ghPutJSON = async (p, data) => { if (fails > 0) { fails--; throw new Error('SAVE 500'); } Object.assign(st, JSON.parse(JSON.stringify(data))); };
+  global.wp = async (path, opts = {}) => {
+    if (!opts.method) { // 探す（GET）
+      const m = path.match(/[?&]slug=([^&]+)/);
+      return posts.filter((x) => m && x.slug === decodeURIComponent(m[1]));
+    }
+    log.posts.push(path);
+    if (path === '/wp/v2/posts') {
+      log.creates++;
+      const p = { id: nextId++, slug: opts.json.slug, categories: opts.json.categories, status: 'future', link: 'https://kamon-law.com/?p=1' };
+      posts.push(p); return p;
+    }
+    const p = posts.find((x) => x.id === Number(path.split('/').pop()));
+    return { ...p, status: 'future' };
+  };
+  global.confirm = () => { log.confirms++; return true; };
+  global.alert = (m) => { log.alerts.push(m); };
+  global.busy = () => {}; global.route = () => {}; global.nowJST = () => '2026/12/24 20:00:00';
+  global.location = { hash: '' };
+  return { st, d, log };
+}
+
+test('承認を続けて2回押しても、確認は1回・投稿は1本（最後の見直し I2）', async () => {
+  const { d, log, st } = fakeEnv();
+  await Promise.all([n.newsApprove('1', d), n.newsApprove('1', d)]);
+  assert.strictEqual(log.confirms, 1);
+  assert.strictEqual(log.creates, 1);
+  assert.strictEqual(st['1']['状態'], '公開予定');
+});
+
+test('予約のあとで記録に失敗したら、その旨を出し、押し直すと同じ投稿を直す（最後の見直し I1）', async () => {
+  const { d, log, st } = fakeEnv({ putFails: 1 });
+  await n.newsApprove('1', d);
+  assert.strictEqual(log.creates, 1);
+  assert.ok(log.alerts.some((m) => m.includes('記録を残せませんでした')), log.alerts.join(' / '));
+  assert.strictEqual(st['1']['状態'], '確認待ち');
+  await n.newsApprove('1', d);
+  assert.strictEqual(log.creates, 1);
+  assert.deepStrictEqual(log.posts, ['/wp/v2/posts', '/wp/v2/posts/77']);
+  assert.strictEqual(st['1'].wp_id, 77);
+  assert.strictEqual(st['1']['状態'], '公開予定');
+});
+
+test('同じスラッグでも、お知らせの分類でない投稿は使わない', async () => {
+  const { d, log } = fakeEnv({ existing: [{ id: 5, slug: 'nenmatsu-2026', categories: [1] }] });
+  await n.newsApprove('1', d);
+  assert.deepStrictEqual(log.posts, ['/wp/v2/posts']);
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {
