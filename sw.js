@@ -1,5 +1,5 @@
 // 花紋インサイト（企業法務インサイトの確認）アプリ：通知の受け取りと、画面の部品の保存（電波が弱いときのため）
-const CACHE = 'ki-shell-v8'; // 2026-12-11 修正依頼の文言（v1.7）
+const CACHE = 'ki-shell-v9'; // 2026-12-12 新しいページの画面（v1.8）
 const SHELL = ['./', './index.html', './site.js', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png', './logo-yoko-c.png', './logo-symbol.png'];
 
 self.addEventListener('install', (e) => {

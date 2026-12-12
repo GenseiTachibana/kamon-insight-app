@@ -108,6 +108,7 @@
   h2.site-h { font-size: 19px; line-height: 1.55; margin: 6px 0 12px; }
   .site-label { font-size: 12.5px; color: var(--muted); font-weight: 800; margin: 8px 0 2px; }
   .site-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: start; margin-top: 10px; }
+  .site-single { grid-template-columns: 1fr; }
   .site-pair figure { margin: 0; }
   .site-pair figcaption { font-size: 12.5px; color: var(--muted); font-weight: 800; margin-bottom: 4px; }
   .site-pair img { width: 100%; height: auto; display: block; border: 1px solid var(--line); border-radius: 8px; cursor: zoom-in; }
@@ -142,7 +143,7 @@
 // ・鍵（GitHub の鍵・WordPress のアプリケーションパスワード）は、このiPhoneの中にだけ保存する
 // ・公開は月・水・金の12時（記事ごとの「公開予定」）
 // ============================================================
-const VERSION = 'v1.7'; // 2026-12-11 修正依頼は18:30か21:30に直る（夜の係）。v1.6：2026-12-11 事務所サイトの月の報告（会社の問い合わせの数。site.js）。v1.5：同日 事務所サイトの直しの欄。v1.4：2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
+const VERSION = 'v1.8'; // 2026-12-12 事務所サイトの新しいページは「画面で見る」で後の画面だけを出す。v1.7：2026-12-11 修正依頼は18:30か21:30に直る（夜の係）。v1.6：2026-12-11 事務所サイトの月の報告（会社の問い合わせの数。site.js）。v1.5：同日 事務所サイトの直しの欄。v1.4：2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
 const OWNER = 'GenseiTachibana';
 const REPO = 'kamon-insight';
 const API = `https://api.github.com/repos/${OWNER}/${REPO}`;

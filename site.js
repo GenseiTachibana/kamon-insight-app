@@ -126,7 +126,7 @@ function siteBanner(e) {
   }
 }
 
-// 前と後：両方が画像の名前なら画面の見比べ（開いたときに読む）、そうでなければ文
+// 前と後：両方が画像の名前なら画面の見比べ（開いたときに読む）、後だけが画像なら新しいページの画面、そうでなければ文
 function sitePair(p, imgBase) {
   p = siteObj(p);
   const isImg = (v) => typeof v === 'string' && SITE_IMG.test(v);
@@ -134,6 +134,12 @@ function sitePair(p, imgBase) {
     const fig = (v, label) => `<figure><figcaption>${label}</figcaption><img alt="${label}" data-src="${siteEsc(imgBase + v)}"></figure>`;
     return `<details class="card site-shot"><summary>画面で見比べる：${siteEsc(p['説明'] || '')}</summary>
       <div class="site-pair">${fig(p['前'], '今')}${fig(p['後'], '直したあと')}</div>
+      <p class="muted">画像を押すと大きく見られます。</p></details>`;
+  }
+  if (isImg(p['後'])) {  // 新しいページ：今はない。前は文、後だけ画面
+    return `<details class="card site-shot"><summary>画面で見る：${siteEsc(p['説明'] || '')}</summary>
+      <div class="site-label">今</div><div class="note">${siteEsc(p['前'])}</div>
+      <div class="site-pair site-single"><figure><figcaption>直したあと</figcaption><img alt="直したあと" data-src="${siteEsc(imgBase + p['後'])}"></figure></div>
       <p class="muted">画像を押すと大きく見られます。</p></details>`;
   }
   return `<div class="card">${p['説明'] ? `<h3>${siteEsc(p['説明'])}</h3>` : ''}

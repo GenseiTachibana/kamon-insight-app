@@ -85,6 +85,21 @@ test('画像の名前のものだけを、その直しの画像として読む',
   assert.ok(html.includes('../記事の状態.json'));
 });
 
+test('新しいページ（前が文・後が画像）は、後の画面だけを「画面で見る」に出す', () => {
+  const note = '（新しいページです。今の事務所サイトにはありません）';
+  const d = { ...detail, '前と後': [{ '説明': '/reserve（スマホ）', '前': note, '後': 'reserve_sp_後.jpg' }] };
+  const html = s.siteDetail(C, d, imgBase);
+  assert.ok(html.includes('<details class="card site-shot"><summary>画面で見る：/reserve（スマホ）</summary>'));
+  assert.ok(!html.includes('画面で見比べる'));
+  assert.ok(html.includes(note) && html.includes('site-label">今<'));
+  assert.strictEqual((html.match(/<figure>/g) || []).length, 1);
+  assert.ok(html.includes('<figcaption>直したあと</figcaption>'));
+  assert.ok(html.includes(`data-src="${imgBase}reserve_sp_後.jpg"`));
+  assert.strictEqual((html.match(/data-src=/g) || []).length, 1);
+  const bad = s.siteDetail(C, { ...detail, '前と後': [{ '説明': '<b>x</b>', '前': '<script>1</script>', '後': 'a/b.jpg' }] }, imgBase);
+  assert.ok(!bad.includes('<details class="card site-shot">') && !/<script/i.test(bad));
+});
+
 test('写しへのリンクは https のときだけ', () => {
   assert.ok(s.siteDetail(C, detail, imgBase).includes('href="https://stg.example/utsushi/retainer"'));
   const bad = s.siteDetail(C, { ...detail, '写しのURL': 'javascript:alert(1)' }, imgBase);
