@@ -226,13 +226,16 @@ function newsOpenFix(no) {
     <textarea id="fixtext" placeholder="例：日付を本文の最初に。題をもう少し短く。"></textarea>
     <button class="btn" id="sendfix">送る</button></div>`;
   box.scrollIntoView({ behavior: 'smooth' });
-  document.getElementById('sendfix').onclick = async () => {
+  const send = document.getElementById('sendfix');
+  send.onclick = async () => { // 続けて押しても1回だけ送る（2026-12-13。承認と同じ歯止めを使う）
     const text = document.getElementById('fixtext').value.trim();
-    if (!text) return;
+    if (!text || newsApproving) return;
+    newsApproving = true; send.disabled = true;
     try {
       await newsUpdate({ [no]: { '状態': '修正依頼', '修正依頼': text, '依頼日時': nowJST() } }, `アプリ：お知らせNo ${no} の修正依頼`);
       alert('修正をお願いしました。次のクラウドの作業（夕方）で直して届きます。'); location.hash = '#/';
     } catch (err) { alert('送れませんでした：' + err.message); }
+    finally { newsApproving = false; send.disabled = false; }
   };
 }
 
@@ -247,5 +250,5 @@ async function newsCancel(no, e) {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { newsLists, newsWhen, newsJpWhen, newsIsoJST, newsPostBody, newsCard, newsApprove };
+  module.exports = { newsLists, newsWhen, newsJpWhen, newsIsoJST, newsPostBody, newsCard, newsApprove, newsOpenFix };
 }

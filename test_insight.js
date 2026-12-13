@@ -151,6 +151,28 @@ test('事務所サイトで直す：下書きを入れたあと記録に失敗�
   assert.match(t.alerts[0], /下書きは入りましたが、アプリの記録を残せませんでした/);
 });
 
+test('修正依頼：「送る」を続けて2回押しても、依頼は1回（2026-12-13）', async () => {
+  const t = setup({ '1': { '状態': '確認待ち' } });
+  let n = 0; const save = t.ctx.updateState;
+  t.ctx.updateState = async (c, m) => { n++; return save(c, m); };
+  t.ctx.openFix(1, t.st['1']);
+  t.ctx.document.getElementById('fixtext').value = '題を短く';
+  const send = t.ctx.document.getElementById('sendfix').onclick;
+  await Promise.all([send(), send()]);
+  assert.strictEqual(n, 1);
+  assert.strictEqual(t.st['1']['状態'], '修正依頼');
+});
+
+test('修正依頼：送れなかったときは、もう一度押せる', async () => {
+  const t = setup({ '1': { '状態': '確認待ち' } }, { failRecord: 1 });
+  t.ctx.openFix(1, t.st['1']);
+  t.ctx.document.getElementById('fixtext').value = '結論を先に';
+  const send = t.ctx.document.getElementById('sendfix').onclick;
+  await send(); await send();
+  assert.strictEqual(t.st['1']['状態'], '修正依頼');
+  assert.match(t.alerts[0], /送れませんでした/);
+});
+
 (async () => {
   let ng = 0;
   for (const [name, fn] of tests) {

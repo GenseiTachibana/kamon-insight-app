@@ -139,6 +139,22 @@ test('同じスラッグでも、お知らせの分類でない投稿は使わ�
   assert.deepStrictEqual(log.posts, ['/wp/v2/posts']);
 });
 
+test('修正依頼：「送る」を続けて2回押しても、依頼は1回（2026-12-13）', async () => {
+  const els = {}; const el = () => ({ innerHTML: '', value: '', disabled: false, onclick: null, scrollIntoView() {} });
+  let puts = 0, state = { '3': { '状態': '確認待ち' } };
+  Object.assign(globalThis, {
+    document: { getElementById: (id) => (els[id] ||= el()), querySelectorAll: () => [] },
+    ghGetJSON: async () => { await new Promise((r) => setTimeout(r, 1)); return { data: JSON.parse(JSON.stringify(state)), sha: 's' }; },
+    ghPutJSON: async (path, st) => { await new Promise((r) => setTimeout(r, 1)); puts++; state = st; },
+    nowJST: () => '2026/12/13 18:00:00', alert: () => {}, location: { hash: '' },
+  });
+  n.newsOpenFix('3');
+  document.getElementById('fixtext').value = '日付を最初に';
+  await Promise.all([els.sendfix.onclick(), els.sendfix.onclick()]);
+  assert.strictEqual(puts, 1);
+  assert.strictEqual(state['3']['状態'], '修正依頼');
+});
+
 (async () => {
   let failed = 0;
   for (const [name, fn] of tests) {

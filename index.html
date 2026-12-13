@@ -144,7 +144,7 @@
 // ・鍵（GitHub の鍵・WordPress のアプリケーションパスワード）は、このiPhoneの中にだけ保存する
 // ・公開は月・水・金の12時（記事ごとの「公開予定」）
 // ============================================================
-const VERSION = 'v1.9.1'; // 2026-12-12 夜 インサイトの承認と「事務所サイトで直す」も、続けて押しても1本・記録に失敗して押し直しても同じ記事を直す。v1.9：同日 事務所サイトのお知らせの欄（news.js。承認すると毎月1日10:00などに予約公開）。v1.8：同日 事務所サイトの新しいページは「画面で見る」で後の画面だけを出す。v1.7：2026-12-11 修正依頼は18:30か21:30に直る（夜の係）。v1.6：2026-12-11 事務所サイトの月の報告（会社の問い合わせの数。site.js）。v1.5：同日 事務所サイトの直しの欄。v1.4：2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
+const VERSION = 'v1.9.2'; // 2026-12-13 インサイトとお知らせの修正依頼の「送る」も、続けて押しても1回。v1.9.1：2026-12-12 夜 インサイトの承認と「事務所サイトで直す」も、続けて押しても1本・記録に失敗して押し直しても同じ記事を直す。v1.9：同日 事務所サイトのお知らせの欄（news.js。承認すると毎月1日10:00などに予約公開）。v1.8：同日 事務所サイトの新しいページは「画面で見る」で後の画面だけを出す。v1.7：2026-12-11 修正依頼は18:30か21:30に直る（夜の係）。v1.6：2026-12-11 事務所サイトの月の報告（会社の問い合わせの数。site.js）。v1.5：同日 事務所サイトの直しの欄。v1.4：2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
 const OWNER = 'GenseiTachibana';
 const REPO = 'kamon-insight';
 const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
@@ -649,14 +649,17 @@ function openFix(no, e) {
     <textarea id="fixtext" placeholder="例：「社長が決めること」をもっと具体的に。よくある質問に〇〇を足してください。"></textarea>
     <button class="btn" id="sendfix">送る</button></div>`;
   box.scrollIntoView({ behavior: 'smooth' });
-  document.getElementById('sendfix').onclick = async () => {
+  const send = document.getElementById('sendfix');
+  send.onclick = () => once(async () => { // 続けて押しても1回だけ送る（2026-12-13。弁護士くんのアプリ v1.8.8 と同じ直し）
     const text = document.getElementById('fixtext').value.trim();
     if (!text) return;
+    send.disabled = true;
     try {
       await updateState({ [no]: { '状態': '修正依頼', '修正依頼': text, '依頼日時': nowJST() } }, `アプリ：インサイトの記事No ${no} の修正依頼`);
       alert('修正をお願いしました。18:30か21:30に届きます（21:30より後は翌日の夕方）。'); location.hash = '#/';
     } catch (err) { alert('送れませんでした：' + err.message); }
-  };
+    finally { send.disabled = false; }
+  });
 }
 
 function editInWP(no, d) { return once(() => editInWPOnce(no, d)); }
