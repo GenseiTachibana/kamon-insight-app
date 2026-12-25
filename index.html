@@ -144,7 +144,7 @@
 // ・鍵（GitHub の鍵・WordPress のアプリケーションパスワード）は、このiPhoneの中にだけ保存する
 // ・公開は月・水・金の12時（記事ごとの「公開予定」）
 // ============================================================
-const VERSION = 'v1.9.2'; // 2026-12-13 インサイトとお知らせの修正依頼の「送る」も、続けて押しても1回。v1.9.1：2026-12-12 夜 インサイトの承認と「事務所サイトで直す」も、続けて押しても1本・記録に失敗して押し直しても同じ記事を直す。v1.9：同日 事務所サイトのお知らせの欄（news.js。承認すると毎月1日10:00などに予約公開）。v1.8：同日 事務所サイトの新しいページは「画面で見る」で後の画面だけを出す。v1.7：2026-12-11 修正依頼は18:30か21:30に直る（夜の係）。v1.6：2026-12-11 事務所サイトの月の報告（会社の問い合わせの数。site.js）。v1.5：同日 事務所サイトの直しの欄。v1.4：2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
+const VERSION = 'v1.9.3'; // 2026-12-24 インサイトとお知らせの「直してほしい」「事務所サイトで自分で直す」「取り消す」は、いちばん新しい記録を見てから書く（古い画面から、承認済みの記事を戻さない）。「事務所サイトで自分で直す」は、直って届いた記事なら新しい文の下書きに入れ直してから開く。もう1台で直している記事への「直してほしい」は、送る前に1回確かめる。承認の返事だけ途切れたら、予約が入ったかを確かめられなかったことを伝える。断ったときの「直してほしい」の文は、アプリを閉じても残る。v1.9.2：2026-12-13 インサイトとお知らせの修正依頼の「送る」も、続けて押しても1回。v1.9.1：2026-12-12 夜 インサイトの承認と「事務所サイトで直す」も、続けて押しても1本・記録に失敗して押し直しても同じ記事を直す。v1.9：同日 事務所サイトのお知らせの欄（news.js。承認すると毎月1日10:00などに予約公開）。v1.8：同日 事務所サイトの新しいページは「画面で見る」で後の画面だけを出す。v1.7：2026-12-11 修正依頼は18:30か21:30に直る（夜の係）。v1.6：2026-12-11 事務所サイトの月の報告（会社の問い合わせの数。site.js）。v1.5：同日 事務所サイトの直しの欄。v1.4：2026-12-06 画像をA案（ロゴ入り）に・タイトルと画像の差し替え・本文の差し替え（本文だけも）・アイコンを花紋のシンボルに
 const OWNER = 'GenseiTachibana';
 const REPO = 'kamon-insight';
 const API = `https://api.github.com/repos/${OWNER}/${REPO}`;
@@ -219,10 +219,13 @@ async function ghPutJSON(path, data, sha, message) {
   if (!res.ok) throw new Error('SAVE ' + res.status);
 }
 // 記事の状態を書きかえる（クラウドと同時に書いてもぶつからないよう、読み直してから自分の分だけ変える）
-async function updateState(changes, message) {
+// from（書いてよい今の状態）を渡すと、いちばん新しい記録がその状態でないときは、書かずに 'SUMI' で断る（2026-12-24。古い画面からの押しで、承認済みの記事を戻さない）
+const NAOSERU = ['確認待ち', '先生が修正中']; // 「直してほしい」「自分で直す」のボタンが出る状態
+async function updateState(changes, message, from) {
   for (let i = 0; i < 4; i++) {
     const { data, sha } = await ghGetJSON('記事の状態.json');
     const st = data || {};
+    if (from && Object.keys(changes).some((no) => !from.includes((st[no] || {})['状態']))) { state = st; throw new Error('SUMI'); }
     for (const [no, patch] of Object.entries(changes)) st[no] = { ...(st[no] || {}), ...patch };
     try { await ghPutJSON('記事の状態.json', st, sha, message); state = st; return st; }
     catch (e) { if (e.message !== 'CONFLICT') throw e; await new Promise((r) => setTimeout(r, 800)); }
@@ -609,7 +612,7 @@ async function approveOnce(no, d) {
   const when = new Date(d['公開予定']);
   const future = when.getTime() > Date.now() + 5 * 60 * 1000;
   if (!confirm(future ? `${jpWhen(d['公開予定'])}に公開されるよう予約します。よろしいですか？` : '公開予定の時刻を過ぎているので、すぐに公開します。よろしいですか？')) return;
-  let post = null;
+  let post = null, sent = false; // sent：記事の中身を送り始めたか（ここから先の失敗は、入ったかどうかが分からないことがある。2026-12-24）
   try {
     const st = await loadState(true); const e = st[no] || {};
     if (!['確認待ち', '先生が修正中'].includes(e['状態'])) { alert('この記事はすでに処理されています。'); return route(); }
@@ -620,12 +623,14 @@ async function approveOnce(no, d) {
     busy(future ? '予約しています…' : '公開しています…');
     const body = { status: future ? 'future' : 'publish', featured_media: featured, column_category: [d['分類ID']] };
     if (future) body.date_gmt = d['公開予定_gmt'];
+    sent = true;
     if (e.wp_id && e['状態'] === '先生が修正中') {
       post = await wp(`/wp/v2/${POST_TYPE}/${e.wp_id}`, { method: 'POST', json: body }); // 先生が事務所サイトで直した中身は変えない
     } else {
       Object.assign(body, { title: d['タイトル'], content: d['本文'], slug: d['スラッグ'] });
       post = id ? await wp(`/wp/v2/${POST_TYPE}/${id}`, { method: 'POST', json: body }) : await wp(`/wp/v2/${POST_TYPE}`, { method: 'POST', json: body });
     }
+    if (!post) throw new Error('返事が途中で切れました'); // 送れたのに、返事の中身を読めなかった
     busy('記録しています…');
     await updateState({ [no]: { '状態': post.status === 'publish' ? '公開済み' : '公開予定', wp_id: post.id, URL: post.link,
       featured_media: featured, '承認日時': nowJST(), '公開予定': d['公開予定'] } }, `アプリ：インサイトの記事No ${no} を承認`);
@@ -633,7 +638,11 @@ async function approveOnce(no, d) {
     location.hash = '#/';
   } catch (err) {
     if (post) { // 事務所サイトには入ったが、アプリの記録だけ残せなかった
-      alert(`事務所サイトには${post.status === 'publish' ? '公開されました' : '予約されました'}が、アプリの記録を残せませんでした（${err.message}）。電波の良いところで、もう一度「承認して公開」を押してください（同じ記事を直すだけで、2本にはなりません）。`);
+      alert(`事務所サイトには${post.status === 'publish' ? '公開されました' : '予約されました'}が、アプリの記録を残せませんでした（${err.message}）。電波の良いところで、ほかのボタンを押す前に、もう一度「承認して公開」を押してください（同じ記事を直すだけで、2本にはなりません）。`);
+      return route(true);
+    }
+    if (sent && err.message !== 'WPKEY' && !/^事務所サイト 4\d\d/.test(err.message)) { // はっきり断られた（鍵の誤り・4xx）のでなければ、入ったかどうかが分からない（返事が無い・つながらない・5xx）
+      alert(`事務所サイト${future ? 'に予約が入った' : 'で公開された'}かどうかを確かめられませんでした（${err.message}）。電波の良いところで、ほかのボタンを押す前に、もう一度「承認して公開」を押してください（同じ記事を直すだけで、2本にはなりません）。`);
       return route(true);
     }
     alert(err.message === 'WPKEY' ? '事務所サイトのログイン名かアプリケーションパスワードが正しくないか、取り消されています（設定で入れ直してください）。' :
@@ -642,49 +651,101 @@ async function approveOnce(no, d) {
   }
 }
 
+const fixKey = (no) => 'ki_fix_' + no; // 断ったときに、書いていただいた文をこの端末の中に残しておく（次に「直してほしい」を押すと出る。アプリを閉じても残り、送れたら消す。2026-12-24）
+// 「直してほしい」を断るときの字：送っていないことと、次に押すボタンを、いちばん新しい状態に合わせて伝える（at：記録の公開予定。過ぎていたら、公開中の記事を消す「取り消し」をすすめない）
+const fixSumi = (s, at) => 'この記事はすでに処理されています。' + (s === '公開予定' && new Date(at).getTime() <= Date.now() ? 'もう公開の時刻を過ぎています。この依頼は送っていません。直すときは、「公開予定を取り消す」は押さずに（押すと、公開中の記事が見えなくなります）、Claudeにお知らせください。' : {
+  '公開予定': 'この依頼は送っていません。直すときは、公開の時刻になる前に、下の「公開予定を取り消す」を押してから、もう一度「直してほしい」を押してください（書いていただいた文は残してあります）。',
+  '修正依頼': '先のご依頼をClaudeが直しています。この依頼は送っていません。直って届いたら、もう一度「直してほしい」を押してください（書いていただいた文は残してあります）。',
+}[s] || 'この依頼は送っていません。');
 function openFix(no, e) {
   const box = document.getElementById('fixbox');
   box.innerHTML = `<div class="card"><h3>直してほしいところ</h3>
     <p class="muted">直してほしい点を書いてください（音声入力も使えます）。18:30か21:30にClaudeが直して、もう一度届きます（21:30より後のご依頼は翌日の夕方）。${e.wp_id && e['状態'] === '先生が修正中' ? '<br><b>事務所サイトで直した内容は、Claudeの修正版で置きかわります。</b>' : ''}</p>
     <textarea id="fixtext" placeholder="例：「社長が決めること」をもっと具体的に。よくある質問に〇〇を足してください。"></textarea>
     <button class="btn" id="sendfix">送る</button></div>`;
+  if (store.get(fixKey(no))) document.getElementById('fixtext').value = store.get(fixKey(no));
   box.scrollIntoView({ behavior: 'smooth' });
   const send = document.getElementById('sendfix');
   send.onclick = () => once(async () => { // 続けて押しても1回だけ送る（2026-12-13。弁護士くんのアプリ v1.8.8 と同じ直し）
     const text = document.getElementById('fixtext').value.trim();
     if (!text) return;
     send.disabled = true;
+    const okutta = () => { store.del(fixKey(no)); alert('修正をお願いしました。18:30か21:30に届きます（21:30より後は翌日の夕方）。'); location.hash = '#/'; };
+    const kiroku = (from) => updateState({ [no]: { '状態': '修正依頼', '修正依頼': text, '依頼日時': nowJST() } }, `アプリ：インサイトの記事No ${no} の修正依頼`, from);
     try {
-      await updateState({ [no]: { '状態': '修正依頼', '修正依頼': text, '依頼日時': nowJST() } }, `アプリ：インサイトの記事No ${no} の修正依頼`);
-      alert('修正をお願いしました。18:30か21:30に届きます（21:30より後は翌日の夕方）。'); location.hash = '#/';
-    } catch (err) { alert('送れませんでした：' + err.message); }
-    finally { send.disabled = false; }
+      try { await kiroku(e['状態'] === '先生が修正中' ? NAOSERU : ['確認待ち']); }
+      catch (err) { // 画面を開いたあとに、もう1台の「自分で直す」で 先生が修正中 になっていた：上の案内（置きかわります）が出ていないので、書く前に1回だけ確かめる（2026-12-24）
+        if (err.message !== 'SUMI' || (state[no] || {})['状態'] !== '先生が修正中') throw err;
+        if (!confirm('この記事は、いま「先生が修正中」になっています。送ると、事務所サイトで直した内容は、Claudeの修正版で置きかわります。よろしいですか？（やめても、書いていただいた文は残ります）')) { store.set(fixKey(no), text); return route(); }
+        await kiroku(NAOSERU);
+      }
+      okutta();
+    } catch (err) {
+      if (err.message === 'SUMI') {
+        const ima = state[no] || {};
+        if (ima['状態'] === '修正依頼' && ima['修正依頼'] === text) return okutta(); // 前の「送る」が届いていた（返事だけ途切れた）
+        store.set(fixKey(no), text); alert(fixSumi(ima['状態'], ima['公開予定'])); return route();
+      }
+      alert('送れませんでした：' + err.message);
+    } finally { send.disabled = false; }
   });
 }
 
+// 「自分で直す」を断るときの字（2026-12-24）。もう公開中のとき：記事は変えず、次にすることを、承認すると起きることに合わせて伝える
+const koukaiSumi = (d) => 'この記事は、事務所サイトでもう公開されています。何も変えていません。' + (new Date(d['公開予定']).getTime() > Date.now() + 5 * 60 * 1000
+  ? '直すときは、事務所サイトの編集画面で直し、「承認して公開」は押さずに、Claudeにお知らせください（押すと、直した文はこの画面の文に置きかわり、公開予定の時刻の前なら、時刻まで記事が見えなくなります）。'
+  : '先に「承認して公開」を押して、アプリの記録をそろえてから、事務所サイトの編集画面で直してください（承認すると、記事の文はこの画面の文に置きかわります。編集画面でもう直してあるときは、承認の前に、直した文を写しておいてください）。');
+// 下書きに入れ直しているあいだに、もう1台で承認されたとき：予約が外れたままになりうるので、直し方を伝える
+const irechigai = (s) => ({
+  '公開予定': '入れ違いで事務所サイトの記事が下書きに戻り、予定どおりに公開されないことがあります。下の「公開予定を取り消す」を押してから、もう一度「承認して公開」を押してください。',
+  '公開済み': '入れ違いで事務所サイトの記事が下書きに戻っていることがあります。事務所サイトの編集画面で、公開されたままかをご確認ください。',
+}[s] || '');
+const ireta = {}; // 下書きは入ったが記録だけ残せなかったときの控え。押し直しで、先生がそのあと編集画面で直した文を消さないため
 function editInWP(no, d) { return once(() => editInWPOnce(no, d)); }
 async function editInWPOnce(no, d) {
-  if (!confirm('事務所サイトに下書きを入れて、編集画面を開きます。直したあと、このアプリに戻って「承認して公開」を押してください。')) return;
+  const bun = JSON.stringify(d), hikae = ireta[no] && ireta[no].bun === bun ? ireta[no] : null;
+  const okikae = !hikae && ((state && state[no]) || {})['状態'] === '確認待ち'; // 前の下書きがあれば、下で入れ直す
+  if (!confirm(`事務所サイトに下書きを入れて、編集画面を開きます。${okikae ? '前に編集画面で直した文があれば、この画面の文に置きかわります。' : ''}直したあと、このアプリに戻って「承認して公開」を押してください。`)) return;
   const win = window.open('about:blank', '_blank');
-  let made = false;
+  let made = false, modoshita = 0; // 下書きを入れたか・もうある記事を下書きに入れ直したか（その番号）
   try {
     const st = await loadState(true); const e = st[no] || {};
+    if (!NAOSERU.includes(e['状態'])) throw new Error('SUMI'); // 下書きを作る前に見る（2026-12-24）
+    // 画面を開いたあとに記事が作り直されていたら、古い文で下書きを作らない（承認と同じ確かめ。読めなかったときも承認と同じく進む）
+    let fresh = null; try { fresh = await ghGetRawJSON(`公開用/${no}.json`); } catch (_) {}
+    if (fresh && (fresh['本文'] !== d['本文'] || fresh['タイトル'] !== d['タイトル'])) throw new Error('FURUI');
     busy('事務所サイトに下書きを入れています…');
     const found = e.wp_id ? null : await findColumn(d['スラッグ'], st, no);
-    const featured = await ensureImage(d, withFound(e, found));
     let id = e.wp_id || (found && found.id) || null;
-    if (!id) {
-      const p = await wp(`/wp/v2/${POST_TYPE}`, { method: 'POST', json: { status: 'draft', title: d['タイトル'], content: d['本文'], slug: d['スラッグ'],
+    // 確認待ち＝アプリの文がいちばん新しい。もう記事があれば、直す前の文や予約のまま開かず、この文の下書きに入れ直す。先生が修正中 の記事の中身は変えない
+    const ireru = !id || e['状態'] === '確認待ち';
+    const ima = id && ireru ? (await wp(`/wp/v2/${POST_TYPE}/${id}?context=edit&_fields=status`).catch((x) => { throw /\b404\b/.test(x.message) ? new Error('NAI') : x; })).status : '';
+    if (ima === 'publish') throw new Error('KOUKAI'); // 公開中の記事は下書きに戻さない
+    made = !!hikae && hikae.id === id && ima === 'draft'; // 前の押しで、この文の下書きはもう入っている＝入れ直さず、記録だけ残して開く
+    if (hikae && ima && !made) { delete ireta[no]; throw new Error('KAWARI'); } // 下書きでなくなっていた（先生の予約など）。上の窓で「置きかわります」と伝えていないので、控えを忘れて一度止める（次の押しでは窓で伝わる）
+    const featured = made ? hikae.featured : await ensureImage(d, withFound(e, found));
+    if (ireru && !made) {
+      const p = await wp(id ? `/wp/v2/${POST_TYPE}/${id}` : `/wp/v2/${POST_TYPE}`, { method: 'POST', json: { status: 'draft', title: d['タイトル'], content: d['本文'], slug: d['スラッグ'],
         column_category: [d['分類ID']], featured_media: featured } });
-      id = p.id; made = true;
+      modoshita = id; id = p.id; made = true; ireta[no] = { id, bun, featured };
     }
-    await updateState({ [no]: { '状態': '先生が修正中', wp_id: id, featured_media: featured } }, `アプリ：インサイトの記事No ${no} を先生が修正`);
+    await updateState({ [no]: { '状態': '先生が修正中', wp_id: id, featured_media: featured } }, `アプリ：インサイトの記事No ${no} を先生が修正`, NAOSERU);
+    delete ireta[no];
     const url = `${WP_ADMIN}/post.php?post=${id}&action=edit`;
     if (win) win.location.href = url; else location.href = url;
     route();
   } catch (err) {
     if (win) win.close();
-    alert(made ? `事務所サイトに下書きは入りましたが、アプリの記録を残せませんでした（${err.message}）。電波の良いところで、もう一度「事務所サイトで自分で直す」を押してください（同じ下書きを開くだけで、2本にはなりません）。`
+    const kaki = ((document.getElementById('fixtext') || {}).value || '').trim(); if (kaki) store.set(fixKey(no), kaki); // 画面を作り直しても、「直してほしい」の書きかけを残す
+    if (err.message === 'SUMI') {
+      const ima = (state && state[no]) || {};
+      alert('この記事はすでに処理されています。' + (modoshita && ima.wp_id === modoshita ? irechigai(ima['状態']) : '')); return route();
+    }
+    if (err.message === 'FURUI') { alert('この記事は、画面を開いたあとに新しくなっています。最新の内容を表示し直しますので、もう一度ご確認ください。'); return route(true); }
+    if (err.message === 'KOUKAI') { alert(koukaiSumi(d)); return route(); }
+    if (err.message === 'KAWARI') { alert('この記事は、事務所サイトで下書きではなくなっています（編集画面での予約・レビュー待ちなど）。何も変えていません。もう一度「事務所サイトで自分で直す」を押すと、この画面の文の下書きに入れ直します。編集画面で直した文も、入れた予約もなくなるので、直した文は先に写しておいてください。'); return route(); }
+    if (err.message === 'NAI') { alert('この記事の下書きが事務所サイトに見つかりません（消されているかもしれません）。何も変えていません。Claudeにお知らせください。'); return route(); }
+    alert(made ? `事務所サイトに下書きは入りましたが、アプリの記録を残せませんでした（${err.message}）。編集画面で直す前に、電波の良いところで、もう一度「事務所サイトで自分で直す」を押してください（同じ下書きを開くだけで、2本にはなりません）。先に編集画面で直した文は、あとでこの画面の文に置きかわることがあります。`
       : '下書きを入れられませんでした：' + err.message);
     route();
   }
@@ -692,12 +753,22 @@ async function editInWPOnce(no, d) {
 
 async function cancelSchedule(no, e) {
   if (!confirm('公開予定を取り消して、下書きに戻します。よろしいですか？')) return;
+  let yonda = false; // 今の記録を読めたか
   try {
     busy('取り消しています…');
+    const cur = (await loadState(true))[no] || {}; yonda = true; // 下書きに戻す前に、画面で見た予約のままかを見る（2026-12-24）
+    if (cur['状態'] !== '公開予定' || cur.wp_id !== e.wp_id) throw new Error('SUMI');
     await wp(`/wp/v2/${POST_TYPE}/${e.wp_id}`, { method: 'POST', json: { status: 'draft' } });
-    await updateState({ [no]: { '状態': '先生が修正中' } }, `アプリ：インサイトの記事No ${no} の公開予定を取り消し`);
+    await updateState({ [no]: { '状態': '先生が修正中' } }, `アプリ：インサイトの記事No ${no} の公開予定を取り消し`,
+      ['公開予定', '公開済み']); // 戻すあいだに「公開済み」と記録されても、もう下書きなので、下書きのほうで記録する
     alert('下書きに戻しました。'); route();
-  } catch (err) { alert('取り消せませんでした：' + err.message); route(); }
+  } catch (err) {
+    const ima = (state && state[no]) || {};
+    alert(err.message === 'SUMI' ? 'この記事はすでに処理されています。' + (ima['状態'] === '先生が修正中' && ima.wp_id === e.wp_id ? '公開予定はもう取り消されていて、下書きに戻っています。' : '') :
+          yonda ? '取り消せませんでした：' + err.message :
+          `取り消せませんでした：${err.message === 'KEY' ? 'GitHubの鍵が正しくないか、期限が切れています。' : `今の記録を読めませんでした（${err.message}）。`}公開の予約はまだ取り消していません。急ぐときは、事務所サイトの編集画面で下書きに戻してください。`);
+    route();
+  }
 }
 
 // ---------- 通知 ----------

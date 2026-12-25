@@ -2,6 +2,7 @@
 'use strict';
 const assert = require('node:assert');
 const n = require('./news.js');
+global.store = { get: () => null, set() {}, del() {} }; // index.html の「保存（このiPhoneの中だけ）」の代わり
 
 const JST = (s) => Date.parse(s + '+09:00'); // '2026-12-22T11:00:00' → その日本時間のミリ秒
 
@@ -133,6 +134,12 @@ test('予約のあとで記録に失敗したら、その旨を出し、押し�
   assert.strictEqual(st['1']['状態'], '公開予定');
 });
 
+test('予約のあとで記録に失敗したときの字に、ほかのボタンを押す前にもう一度承認を、と入る（2026-12-24）', async () => {
+  const { d, log } = fakeEnv({ putFails: 1 });
+  await n.newsApprove('1', d);
+  assert.match(log.alerts[0], /残せませんでした（SAVE 500）。電波の良いところで、ほかのボタンを押す前に、もう一度「承認して予約」を押してください（同じ投稿を直すだけで、2本にはなりません）。$/);
+});
+
 test('同じスラッグでも、お知らせの分類でない投稿は使わない', async () => {
   const { d, log } = fakeEnv({ existing: [{ id: 5, slug: 'nenmatsu-2026', categories: [1] }] });
   await n.newsApprove('1', d);
@@ -153,6 +160,212 @@ test('修正依頼：「送る」を続けて2回押しても、依頼は1回（
   await Promise.all([els.sendfix.onclick(), els.sendfix.onclick()]);
   assert.strictEqual(puts, 1);
   assert.strictEqual(state['3']['状態'], '修正依頼');
+});
+
+// ---------- 古い画面からの押し（2026-12-24 追加。もう1台で承認したあとの「直してほしい」「予約を取り消す」で、記録と予約を書き替えない） ----------
+// 画面を no.1 で開いたところから始める。GitHub は記録の版つき（版が違えば CONFLICT）。change(記録) で、もう1台が書いたことにする
+async function openNews(entry, hako = {}) { // hako：端末の中の保存（前の画面のものを渡すと、アプリを閉じて開き直した形）
+  const els = {}; const el = (id) => (els[id] ||= { innerHTML: '', value: '', hidden: false, disabled: false, onclick: null, scrollIntoView() {}, querySelectorAll: () => [] });
+  const copy = (x) => JSON.parse(JSON.stringify(x)); const G = { rec: { '1': entry }, ver: 1, puts: 0, beforePut: null, lost: false, err: '' }; const log = { posts: [], alerts: [], routes: 0 };
+  const change = (patch) => { G.rec = { ...G.rec, '1': { ...G.rec['1'], ...patch } }; G.ver++; };
+  const d = { 'No': '1', 'タイトル': '年末年始の休業のお知らせ', 'スラッグ': 'nenmatsu-2026', '分類': 'ニュース', '分類ID': 21, '本文': '<p>本文</p>', '公開予定': '2099-12-26T10:00:00+09:00' };
+  Object.assign(globalThis, {
+    document: { getElementById: el }, $view: el('view'), $actions: el('actions'), location: { hash: '#/n/1' },
+    hideActions: () => { el('actions').hidden = true; el('actions').innerHTML = ''; },
+    busy: (m) => { el('actions').innerHTML = m; el('actions').hidden = false; },
+    route: () => { log.routes++; return n.newsRenderItem('1'); },
+    ghGetRawJSON: async (p) => { if (G.err) throw new Error(G.err); return copy(p === 'お知らせの状態.json' ? G.rec : d); },
+    ghGetJSON: async () => ({ data: copy(G.rec), sha: G.ver }),
+    ghPutJSON: async (p, data, sha) => {
+      if (G.beforePut) { const f = G.beforePut; G.beforePut = null; f(); }
+      if (sha !== G.ver) throw new Error('CONFLICT');
+      G.rec = copy(data); G.ver++; G.puts++;
+      if (G.lost) { G.lost = false; throw new Error('Load failed'); } // 書けたのに、返事だけ途切れた
+    },
+    wp: async (path, o = {}) => { log.posts.push(path + ' ' + (o.json || {}).status); return { id: 77 }; },
+    confirm: () => true, alert: (m) => { log.alerts.push(m); }, nowJST: () => '2026/12/24 20:00:00',
+    store: { get: (k) => hako[k] || null, set: (k, v) => { hako[k] = String(v); }, del: (k) => { delete hako[k]; } },
+  });
+  await n.newsRenderItem('1');
+  const buttons = async () => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, 1)); return el('actions').hidden ? '' : el('actions').innerHTML; };
+  const fix = async (text) => { el('fix').onclick(); if (text !== undefined) el('fixtext').value = text; await el('sendfix').onclick(); };
+  return { G, log, hako, change, el, buttons, fix, rec: () => JSON.stringify(G.rec) };
+}
+const SUMI = 'このお知らせはすでに処理されています。';
+const MODORI = '予約はもう取り消されていて、下書きに戻っています。';
+const YOYAKU = { '状態': '公開予定', wp_id: 77, '公開予定': '2099-12-26T10:00:00+09:00' }; // もう1台で承認した記録
+
+test('古い画面：承認済みになったお知らせに「直してほしい」を送っても、記録は変わらず、断って今の状態の画面にする', async () => {
+  const t = await openNews({ '状態': '確認待ち' });
+  t.change(YOYAKU); const before = t.rec();
+  await t.fix('日付を最初に');
+  assert.strictEqual(t.rec(), before); assert.strictEqual(t.G.puts, 0);
+  assert.strictEqual(t.log.alerts.length, 1); assert.ok(t.log.alerts[0].startsWith(SUMI), t.log.alerts[0]);
+  const b = await t.buttons();
+  assert.match(b, /予約を取り消す/); assert.doesNotMatch(b, /直してほしい/);
+  // 文は残り、取り消してから、もう一度送れる
+  await t.el('cancel').onclick(); await t.buttons();
+  t.el('fixtext').value = ''; t.el('fix').onclick();
+  assert.strictEqual(t.el('fixtext').value, '日付を最初に');
+  await t.el('sendfix').onclick();
+  assert.strictEqual(t.G.rec['1']['修正依頼'], '日付を最初に');
+});
+
+test('古い画面：取り消したあと・別の番号に替わったあとの「予約を取り消す」は、事務所サイトに書かずに断る', async () => {
+  for (const now of [{ '状態': '確認待ち' }, { '状態': '確認待ち', wp_id: 99 }, { '状態': '修正依頼' }, { '状態': '公開済み' }, { wp_id: 99 }]) {
+    const t = await openNews({ ...YOYAKU });
+    t.change(now); const before = t.rec();
+    await t.el('cancel').onclick();
+    assert.deepStrictEqual(t.log.posts, [], JSON.stringify(now));
+    assert.strictEqual(t.rec(), before); assert.strictEqual(t.G.puts, 0);
+    assert.deepStrictEqual(t.log.alerts, [SUMI + (now['状態'] === '確認待ち' && !now.wp_id ? MODORI : '')]); assert.strictEqual(t.log.routes, 1);
+  }
+});
+
+test('ぶつかり：お知らせの「直してほしい」を読んでから書くまでに承認されたら、読み直して断る', async () => {
+  const t = await openNews({ '状態': '確認待ち' });
+  let after; t.G.beforePut = () => { t.change(YOYAKU); after = t.rec(); };
+  await t.fix('日付を最初に');
+  assert.strictEqual(t.rec(), after); assert.strictEqual(t.G.puts, 0);
+  assert.ok(t.log.alerts[0].startsWith(SUMI), t.log.alerts[0]);
+});
+
+test('ぶつかり：お知らせの「予約を取り消す」の途中で、もう1台が修正依頼まで進めていたら、その記録を変えない', async () => {
+  const t = await openNews({ ...YOYAKU });
+  let after; t.G.beforePut = () => { t.change({ '状態': '修正依頼', '修正依頼': '題を短く' }); after = t.rec(); };
+  await t.el('cancel').onclick();
+  assert.strictEqual(t.rec(), after); assert.strictEqual(t.G.puts, 0);
+  assert.deepStrictEqual(t.log.alerts, [SUMI]);
+});
+
+test('ぶつかり：お知らせの「予約を取り消す」の途中で「公開済み」と記録されても、下書きに戻したとおりに記録する', async () => {
+  const t = await openNews({ ...YOYAKU });
+  t.G.beforePut = () => t.change({ '状態': '公開済み' });
+  await t.el('cancel').onclick();
+  assert.deepStrictEqual(t.log.posts, ['/wp/v2/posts/77 draft']); assert.strictEqual(t.G.rec['1']['状態'], '確認待ち');
+});
+
+test('返事だけ途切れて、もう一度「送る」：前のお知らせの依頼が届いていれば、断らずに終わり、済んだ文を残さない', async () => {
+  const t = await openNews({ '状態': '確認待ち' });
+  t.G.lost = true; await t.fix('日付を最初に');
+  assert.match(t.log.alerts[0], /送れませんでした/); const before = t.rec();
+  await t.el('sendfix').onclick();
+  assert.match(t.log.alerts[1], /^修正をお願いしました/); assert.strictEqual(location.hash, '#/');
+  assert.strictEqual(t.rec(), before); assert.strictEqual(t.G.puts, 1);
+  t.change({ '状態': '確認待ち' }); t.el('fixtext').value = ''; n.newsOpenFix('1');
+  assert.strictEqual(t.el('fixtext').value, ''); // 直って届いたあと、済んだ依頼を欄に出さない
+});
+
+test('断りの字：お知らせの「直してほしい」は、送っていないことと、次に押すボタンを、今の状態に合わせて伝える', async () => {
+  for (const [now, ji, nai] of [
+    [YOYAKU, /この依頼は送っていません。.*「予約を取り消す」を押してから、もう一度「直してほしい」.*文は残してあります/, /先のご依頼/],
+    [{ '状態': '修正依頼', '修正依頼': '先の文' }, /先のご依頼をClaudeが直しています。この依頼は送っていません。.*文は残してあります/, /取り消す/],
+    [{ '状態': '公開済み', wp_id: 77 }, /この依頼は送っていません。$/, /残してあります/],
+  ]) {
+    const t = await openNews({ '状態': '確認待ち' });
+    t.change(now); const before = t.rec();
+    await t.fix('あとの文');
+    assert.strictEqual(t.rec(), before); assert.strictEqual(t.log.alerts.length, 1);
+    assert.ok(t.log.alerts[0].startsWith(SUMI), t.log.alerts[0]); assert.match(t.log.alerts[0], ji); assert.doesNotMatch(t.log.alerts[0], nai);
+  }
+});
+
+test('返事だけ途切れて、もう一度「予約を取り消す」：事務所サイトに書かず、もう下書きに戻っていることを伝える', async () => {
+  const t = await openNews({ ...YOYAKU });
+  t.G.lost = true; const osu = t.el('cancel').onclick; await osu(); await t.buttons();
+  assert.strictEqual(t.log.alerts[0], '取り消せませんでした：Load failed'); const before = t.rec();
+  await osu();
+  assert.deepStrictEqual(t.log.posts, ['/wp/v2/posts/77 draft']); assert.strictEqual(t.rec(), before);
+  assert.strictEqual(t.log.alerts[1], SUMI + MODORI); assert.match(await t.buttons(), /承認して予約/);
+});
+
+test('「予約を取り消す」で今の記録を読めないとき：事務所サイトに書かず、予約をまだ取り消していないことを伝える', async () => {
+  for (const [err, ji] of [['KEY', /GitHubの鍵が正しくないか、期限が切れています。/], ['Load failed', /今の記録を読めませんでした（Load failed）。/]]) {
+    const t = await openNews({ ...YOYAKU });
+    t.G.err = err; await t.el('cancel').onclick();
+    assert.deepStrictEqual(t.log.posts, []); assert.strictEqual(t.G.puts, 0);
+    assert.match(t.log.alerts[0], ji); assert.match(t.log.alerts[0], /公開の予約はまだ取り消していません。.*下書きに戻してください。$/);
+  }
+});
+
+test('ふつうの使い方：お知らせの依頼と「予約を取り消す」は、今までどおり', async () => {
+  const a = await openNews({ '状態': '確認待ち' });
+  await a.fix('日付を最初に');
+  assert.strictEqual(a.G.rec['1']['状態'], '修正依頼'); assert.match(a.log.alerts[0], /修正をお願いしました/); assert.strictEqual(location.hash, '#/');
+  const b = await openNews({ ...YOYAKU });
+  await b.el('cancel').onclick();
+  assert.deepStrictEqual(b.log.posts, ['/wp/v2/posts/77 draft']);
+  assert.strictEqual(b.G.rec['1']['状態'], '確認待ち'); assert.strictEqual(b.G.rec['1'].wp_id, 77);
+  assert.match(b.log.alerts[0], /下書きに戻しました/); assert.match(await b.buttons(), /承認して予約/);
+});
+
+// ---------- 最後の3つ（2026-12-24 追加。承認の返事が途切れたときの字） ----------
+// 本物の wp()（index.html のもの）を、偽の線（fetch）で fakeEnv の事務所サイトにつなぐ。kata(やり方, 道, 中身) が [入るか, 返事] を返すと、そのとおりに失敗する
+// （返事：0＝無い〔途切れた・つながらない・時間切れ〕、200＝途中で切れる、ほかの数字＝その番号）。何も返さなければ、ふつうに返る
+const HONMONO_WP = require('node:fs').readFileSync(__dirname + '/index.html', 'utf8').match(/async function wp\([\s\S]*?\n\}\n/)[0];
+function sen(kata) {
+  const saki = global.wp;
+  const kaesu = (status, j) => ({ status, ok: status >= 200 && status < 300, json: async () => { if (!j) throw new SyntaxError('Unexpected end of JSON input'); return j; } });
+  const fetch = async (path, o) => {
+    const json = o.body ? JSON.parse(o.body) : undefined;
+    const [ireru, henji] = kata(o.method, path, json) || [true, null];
+    const j = ireru ? await saki(path, o.method === 'GET' ? {} : { method: o.method, json }) : null;
+    if (henji === null) return kaesu(200, j);
+    if (henji === 0) throw new TypeError('Load failed');
+    return kaesu(henji, henji >= 400 && henji < 500 ? { message: 'だめな理由' } : null);
+  };
+  global.wp = new Function('fetch', 'keyGet', 'WP', HONMONO_WP + 'return wp;')(fetch, () => 'k', '');
+}
+
+test('承認の返事①：お知らせも、入ったかどうかが分からない失敗（返事が無い・つながらない・5xx・途中で切れた）は、確かめられなかったことと押し直しを伝え、番号の無い記録から押し直しても同じ投稿1本', async () => {
+  for (const [ireru, henji, wake] of [[true, 0, 'Load failed'], [false, 0, 'Load failed'], [true, 502, '事務所サイト 502'], [false, 503, '事務所サイト 503'], [true, 200, '返事が途中で切れました']]) {
+    const { d, log, st } = fakeEnv(); const okuri = [[ireru, henji]]; sen((m, path, json) => (json ? okuri.shift() : null));
+    await n.newsApprove('1', d);
+    assert.deepStrictEqual(log.alerts, [`事務所サイトに予約が入ったかどうかを確かめられませんでした（${wake}）。電波の良いところで、ほかのボタンを押す前に、もう一度「承認して予約」を押してください（同じ投稿を直すだけで、2本にはなりません）。`]);
+    assert.strictEqual(st['1']['状態'], '確認待ち'); assert.strictEqual(st['1'].wp_id, undefined); assert.strictEqual(log.creates, ireru ? 1 : 0);
+    await n.newsApprove('1', d); // 記録に番号が無いまま、言われたとおりに押し直す
+    assert.strictEqual(log.creates, 1); assert.deepStrictEqual(log.posts, ireru ? ['/wp/v2/posts', '/wp/v2/posts/77'] : ['/wp/v2/posts']);
+    assert.strictEqual(st['1'].wp_id, 77); assert.strictEqual(st['1']['状態'], '公開予定'); assert.match(log.alerts[1], /に公開されます。$/);
+  }
+});
+
+test('承認の返事②：お知らせも、はっきり断られたとき（鍵の誤り・4xx）と、送る前の失敗（記録の読み・投稿さがし）は、今までの字のまま', async () => {
+  const KAGI = '事務所サイトのログイン名かアプリケーションパスワードが正しくないか、取り消されています（設定で入れ直してください）。', okuru = (m, path, json) => json, sagasu = (m) => m === 'GET';
+  for (const [doko, henji, ji] of [[okuru, 400, '予約できませんでした：事務所サイト 400：だめな理由'], [okuru, 404, '予約できませんでした：事務所サイト 404：だめな理由'], [okuru, 401, KAGI], [okuru, 403, KAGI],
+    [sagasu, 0, '予約できませんでした：Load failed'], [sagasu, 502, '予約できませんでした：事務所サイト 502'], [sagasu, 401, KAGI]]) {
+    const { d, log, st } = fakeEnv(); sen((...a) => (doko(...a) ? [false, henji] : null));
+    await n.newsApprove('1', d);
+    assert.deepStrictEqual(log.alerts, [ji]); assert.strictEqual(log.creates, 0); assert.strictEqual(st['1']['状態'], '確認待ち');
+  }
+  for (const [err, ji] of [['Load failed', '予約できませんでした：Load failed'], ['KEY', 'GitHubの鍵が正しくないか、期限が切れています。']]) {
+    const { d, log } = fakeEnv(); sen(() => null); global.ghGetRawJSON = async () => { throw new Error(err); };
+    await n.newsApprove('1', d);
+    assert.deepStrictEqual(log.alerts, [ji]); assert.strictEqual(log.creates, 0);
+  }
+});
+
+// ---------- 仕上げ2（2026-12-24 追加。断ったときの字が約束する文を端末に残す・時刻を過ぎたお知らせに「取り消し」をすすめない） ----------
+test('断られた文：お知らせも、アプリを閉じて開き直しても残り、直って届いたあとの欄に出る。送れたら、もう出ない', async () => {
+  const a = await openNews({ '状態': '確認待ち' });
+  a.G.lost = true; await a.fix('日付を最初に'); assert.match(a.log.alerts[0], /送れませんでした/); // 届いたのに、返事だけ途切れた
+  await a.fix('日付を最初に。題も短く'); // 文を足して、もう一度
+  assert.match(a.log.alerts[1], /先のご依頼をClaudeが直しています。.*文は残してあります/); assert.deepStrictEqual(Object.keys(a.hako), ['ki_newsfix_1']);
+  const b = await openNews({ '状態': '確認待ち', '前の修正依頼': '日付を最初に' }, a.hako); // 直って届いてから、アプリを開き直した
+  b.el('fix').onclick(); assert.strictEqual(b.el('fixtext').value, '日付を最初に。題も短く');
+  await b.el('sendfix').onclick(); assert.strictEqual(b.G.rec['1']['修正依頼'], '日付を最初に。題も短く'); assert.deepStrictEqual(b.hako, {});
+  const c = await openNews({ '状態': '確認待ち' }, b.hako); c.el('fix').onclick();
+  assert.strictEqual(c.el('fixtext').value, '');
+});
+
+test('断りの字：公開の時刻を過ぎたお知らせでは、公開中のお知らせを消す「取り消し」をすすめない。時刻の前は、時刻になる前に押すことを伝える', async () => {
+  for (const [toki, ji] of [['2020-01-06T10:00:00+09:00', 'もう公開の時刻を過ぎています。この依頼は送っていません。直すときは、「予約を取り消す」は押さずに（押すと、公開中のお知らせが見えなくなります）、Claudeにお知らせください。'],
+    [YOYAKU['公開予定'], 'この依頼は送っていません。直すときは、公開の時刻になる前に、下の「予約を取り消す」を押してから、もう一度「直してほしい」を押してください（書いていただいた文は残してあります）。']]) {
+    const t = await openNews({ '状態': '確認待ち' }); t.change({ ...YOYAKU, '公開予定': toki }); const before = t.rec();
+    await t.fix('日付を最初に');
+    assert.deepStrictEqual(t.log.alerts, [SUMI + ji]); assert.strictEqual(t.rec(), before); assert.deepStrictEqual(t.log.posts, []);
+  }
+  const u = await openNews({ '状態': '確認待ち' }); u.change({ '状態': '修正依頼', '修正依頼': '先の文', '公開予定': '2020-01-06T10:00:00+09:00' }); // 公開されていないお知らせは、時刻を過ぎていても今までの字
+  await u.fix('日付を最初に'); assert.match(u.log.alerts[0], /先のご依頼をClaudeが直しています。.*文は残してあります/); assert.doesNotMatch(u.log.alerts[0], /時刻を過ぎています/);
 });
 
 (async () => {

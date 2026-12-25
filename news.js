@@ -76,10 +76,12 @@ async function newsLoad() {
 }
 
 // お知らせの状態を書きかえる（クラウドと同時に書いてもぶつからないよう、読み直してから自分の分だけ変える）
-async function newsUpdate(changes, message) {
+// from（書いてよい今の状態）を渡すと、いちばん新しい記録がその状態でないときは、書かずに 'SUMI' で断る（2026-12-24。index.html の updateState と同じ直し）
+async function newsUpdate(changes, message, from) {
   for (let i = 0; i < 4; i++) {
     const { data, sha } = await ghGetJSON(NEWS_STATE);
     const st = newsObj(data);
+    if (from && Object.keys(changes).some((no) => !from.includes(newsObj(st[no])['状態']))) throw Object.assign(new Error('SUMI'), { st }); // st＝いちばん新しい記録（断りの字を選ぶため）
     for (const [no, patch] of Object.entries(changes)) st[no] = { ...newsObj(st[no]), ...patch };
     try { await ghPutJSON(NEWS_STATE, st, sha, message); return st; }
     catch (e) { if (e.message !== 'CONFLICT') throw e; await new Promise((r) => setTimeout(r, 800)); }
@@ -197,14 +199,16 @@ async function newsApproveOnce(no, d) {
   const now = Date.now();
   const w = newsWhen(d['公開予定'], now);
   if (!confirm(`${newsJpWhen(w.iso)}に公開されるよう予約します。よろしいですか？`)) return;
-  let post = null;
+  let post = null, sent = false; // sent：お知らせの中身を送り始めたか（ここから先の失敗は、入ったかどうかが分からないことがある。2026-12-24）
   try {
     const st = await newsLoad(); const e = newsObj(st[no]);
     if (e['状態'] !== '確認待ち') { alert('このお知らせはすでに処理されています。'); return route(); }
     busy('予約しています…');
     const id = e.wp_id || await newsFindPost(d['スラッグ']);
     const b = newsPostBody(d, { wp_id: id }, now);
+    sent = true;
     post = await wp(b.path, { method: 'POST', json: b.json });
+    if (!post) throw new Error('返事が途中で切れました'); // 送れたのに、返事の中身を読めなかった
     busy('記録しています…');
     await newsUpdate({ [no]: { '状態': post.status === 'publish' ? '公開済み' : '公開予定', wp_id: post.id, URL: post.link,
       '承認日時': nowJST(), '公開予定': w.iso } }, `アプリ：お知らせNo ${no} を承認`);
@@ -213,42 +217,68 @@ async function newsApproveOnce(no, d) {
   } catch (err) {
     alert(err.message === 'WPKEY' ? '事務所サイトのログイン名かアプリケーションパスワードが正しくないか、取り消されています（設定で入れ直してください）。' :
           err.message === 'KEY' ? 'GitHubの鍵が正しくないか、期限が切れています。' :
-          post ? `事務所サイトには入りましたが、アプリの記録を残せませんでした（${err.message}）。電波の良いところで、もう一度「承認して予約」を押してください（同じ投稿を直すだけで、2本にはなりません）。` :
+          post ? `事務所サイトには入りましたが、アプリの記録を残せませんでした（${err.message}）。電波の良いところで、ほかのボタンを押す前に、もう一度「承認して予約」を押してください（同じ投稿を直すだけで、2本にはなりません）。` :
+          sent && !/^事務所サイト 4\d\d/.test(err.message) ? // はっきり断られた（鍵の誤り・4xx）のでなければ、入ったかどうかが分からない（返事が無い・つながらない・5xx）
+          `事務所サイトに予約が入ったかどうかを確かめられませんでした（${err.message}）。電波の良いところで、ほかのボタンを押す前に、もう一度「承認して予約」を押してください（同じ投稿を直すだけで、2本にはなりません）。` :
           '予約できませんでした：' + err.message);
     route();
   }
 }
 
+const newsFixKey = (no) => 'ki_newsfix_' + no; // 断ったときに、書いていただいた文をこの端末の中に残しておく（次に「直してほしい」を押すと出る。アプリを閉じても残り、送れたら消す。2026-12-24）
+// 「直してほしい」を断るときの字：送っていないことと、次に押すボタンを、いちばん新しい状態に合わせて伝える（at：記録の公開予定。過ぎていたら、公開中のお知らせを消す「取り消し」をすすめない）
+const newsFixSumi = (s, at) => 'このお知らせはすでに処理されています。' + (s === '公開予定' && new Date(at).getTime() <= Date.now() ? 'もう公開の時刻を過ぎています。この依頼は送っていません。直すときは、「予約を取り消す」は押さずに（押すと、公開中のお知らせが見えなくなります）、Claudeにお知らせください。' : {
+  '公開予定': 'この依頼は送っていません。直すときは、公開の時刻になる前に、下の「予約を取り消す」を押してから、もう一度「直してほしい」を押してください（書いていただいた文は残してあります）。',
+  '修正依頼': '先のご依頼をClaudeが直しています。この依頼は送っていません。直って届いたら、もう一度「直してほしい」を押してください（書いていただいた文は残してあります）。',
+}[s] || 'この依頼は送っていません。');
 function newsOpenFix(no) {
   const box = document.getElementById('fixbox');
   box.innerHTML = `<div class="card"><h3>直してほしいところ</h3>
     <p class="muted">直してほしい点を書いてください（音声入力も使えます）。次のクラウドの作業（夕方）でClaudeが直して、もう一度届きます。</p>
     <textarea id="fixtext" placeholder="例：日付を本文の最初に。題をもう少し短く。"></textarea>
     <button class="btn" id="sendfix">送る</button></div>`;
+  if (store.get(newsFixKey(no))) document.getElementById('fixtext').value = store.get(newsFixKey(no));
   box.scrollIntoView({ behavior: 'smooth' });
   const send = document.getElementById('sendfix');
   send.onclick = async () => { // 続けて押しても1回だけ送る（2026-12-13。承認と同じ歯止めを使う）
     const text = document.getElementById('fixtext').value.trim();
     if (!text || newsApproving) return;
     newsApproving = true; send.disabled = true;
+    const okutta = () => { store.del(newsFixKey(no)); alert('修正をお願いしました。次のクラウドの作業（夕方）で直して届きます。'); location.hash = '#/'; };
     try {
-      await newsUpdate({ [no]: { '状態': '修正依頼', '修正依頼': text, '依頼日時': nowJST() } }, `アプリ：お知らせNo ${no} の修正依頼`);
-      alert('修正をお願いしました。次のクラウドの作業（夕方）で直して届きます。'); location.hash = '#/';
-    } catch (err) { alert('送れませんでした：' + err.message); }
-    finally { newsApproving = false; send.disabled = false; }
+      await newsUpdate({ [no]: { '状態': '修正依頼', '修正依頼': text, '依頼日時': nowJST() } }, `アプリ：お知らせNo ${no} の修正依頼`, ['確認待ち']);
+      okutta();
+    } catch (err) {
+      if (err.message === 'SUMI') {
+        const ima = newsObj(err.st[no]);
+        if (ima['状態'] === '修正依頼' && ima['修正依頼'] === text) return okutta(); // 前の「送る」が届いていた（返事だけ途切れた）
+        store.set(newsFixKey(no), text); alert(newsFixSumi(ima['状態'], ima['公開予定'])); return route();
+      }
+      alert('送れませんでした：' + err.message);
+    } finally { newsApproving = false; send.disabled = false; }
   };
 }
 
 async function newsCancel(no, e) {
   if (!confirm('予約を取り消して、下書きに戻します。よろしいですか？')) return;
+  let st = null; // 今の記録（読めなかったら null のまま）
   try {
     busy('取り消しています…');
+    st = await newsLoad(); const cur = newsObj(st[no]); // 下書きに戻す前に、画面で見た予約のままかを見る（2026-12-24）
+    if (cur['状態'] !== '公開予定' || cur.wp_id !== e.wp_id) throw new Error('SUMI');
     await wp(`/wp/v2/posts/${e.wp_id}`, { method: 'POST', json: { status: 'draft' } });
-    await newsUpdate({ [no]: { '状態': '確認待ち' } }, `アプリ：お知らせNo ${no} の予約を取り消し`);
+    await newsUpdate({ [no]: { '状態': '確認待ち' } }, `アプリ：お知らせNo ${no} の予約を取り消し`,
+      ['公開予定', '公開済み']); // 戻すあいだに「公開済み」と記録されても、もう下書きなので、下書きのほうで記録する
     alert('下書きに戻しました。もう一度「承認して予約」を押すと、予約し直せます。'); route();
-  } catch (err) { alert('取り消せませんでした：' + err.message); route(); }
+  } catch (err) {
+    const ima = newsObj((err.st || st || {})[no]);
+    alert(err.message === 'SUMI' ? 'このお知らせはすでに処理されています。' + (ima['状態'] === '確認待ち' && ima.wp_id === e.wp_id ? '予約はもう取り消されていて、下書きに戻っています。' : '') :
+          st ? '取り消せませんでした：' + err.message :
+          `取り消せませんでした：${err.message === 'KEY' ? 'GitHubの鍵が正しくないか、期限が切れています。' : `今の記録を読めませんでした（${err.message}）。`}公開の予約はまだ取り消していません。急ぐときは、事務所サイトの編集画面で下書きに戻してください。`);
+    route();
+  }
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { newsLists, newsWhen, newsJpWhen, newsIsoJST, newsPostBody, newsCard, newsApprove, newsOpenFix };
+  module.exports = { newsLists, newsWhen, newsJpWhen, newsIsoJST, newsPostBody, newsCard, newsApprove, newsOpenFix, newsRenderItem };
 }
